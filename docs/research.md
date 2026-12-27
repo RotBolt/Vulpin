@@ -1,0 +1,12 @@
+# Developer workflow research
+
+Initial review on 2026-12-27. These public reports suggest experiments. Counts describe the linked sample only. Severity is a Strand prioritization judgment. Version-specific and resolved issues remain useful regression cases.
+
+| Workflow and evidence | Frequency signal | Impact | Strand experiment |
+| --- | --- | --- | --- |
+| Opening large KMP projects. [IDEA-395115](https://youtrack.jetbrains.com/issue/IDEA-395115) reports repeated graph traversal after sync. [KTIJ-41694](https://youtrack.jetbrains.com/issue/KTIJ-41694) describes repeated native declaration refreshes. | Two distinct reports of redundant project-wide work | High. Editing and analysis readiness can diverge. | Measure time to editable text separately from time to accurate symbols. Count graph visits as module count doubles. |
+| Android variant import. [Kotlin LSP #291](https://github.com/Kotlin/kotlin-lsp/issues/291) reports compilation and code generation across inactive variants. | One report with Gradle task detail | High. Import can trigger work a developer never requested. | Trace tasks on a flavored app. Verify the selected variant, generated symbols and cancellation before choosing a backend. |
+| Shared UI preview discovery. [Compose #5070](https://github.com/JetBrains/compose-multiplatform/issues/5070) and [#5078](https://github.com/JetBrains/compose-multiplatform/issues/5078) document annotation and source-set confusion. [Android #422373442](https://issuetracker.google.com/issues/422373442) documents a fixed KMP rendering failure. | One linked discussion pair and one separate Android report | High. Developers may move previews away from the code or lose previews entirely. | Exercise commonMain and androidMain in separate fixtures. Distinguish missing annotation support from classpath failures. |
+| Repeated preview edits. [Android #278783531](https://issuetracker.google.com/issues/278783531) records a fixed slowdown. [Android #566451352](https://issuetracker.google.com/issues/566451352) describes retained classloaders and memory exhaustion. | Two reports across different versions and failure modes | High. Long sessions may degrade or require a restart. | Repeat edit, render, close cycles. Record warm p95, retained memory, workers and classloaders before and after close. |
+
+For each follow-up, record the source and versions, affected workflow, independent reports, reproduction result and a measurable acceptance check. Do not infer current tool quality from historical reports alone.

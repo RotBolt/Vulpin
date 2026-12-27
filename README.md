@@ -2,13 +2,15 @@
 
 A native GPUI Kit editor in Rust for opening a local project, editing Kotlin and running a shell. This source snapshot uses a single process and an independent project model per window.
 
+See the [product specification](SPEC.md), [engineering instructions](AGENTS.md), [roadmap](ROADMAP.md) and [development log](docs/development.md) for current scope and verification status.
+
 ## macOS
 
 With stable Rust (tested with 1.101.0 on Linux) and full Xcode installed, open Terminal at the extracted project root and run:
 
     bash scripts/mac-check.sh
 
-This runs the five tests, builds an optimized executable and assembles a local ad-hoc signed target/Strand.app. It opens a sample Kotlin practice folder. The first build downloads the pinned dependencies and may take several minutes. If Xcode reports missing Metal tools, install its Metal Toolchain component. For a development build against your own folder:
+This runs the test suite, builds an optimized executable and assembles a local ad-hoc signed target/Strand.app. It opens a sample Kotlin practice folder. The first build downloads the pinned dependencies and may take several minutes. If Xcode reports missing Metal tools, install its Metal Toolchain component. For a development build against your own folder:
 
     cargo run --locked -- /absolute/path/to/project
 
@@ -27,7 +29,9 @@ Use a disposable project for initial verification. There is no installer, signin
     cargo build --locked
     cargo test --locked --features ui-test
 
-The Linux development build linked and the test suite passed. Tests cover path restrictions, lazy file listing, duplicate creation, binary rejection, Unicode round trips, external edits, a real PTY round trip and a headless GPUI window. The window test clicks project rows and tabs, enters Kotlin text, verifies the dirty-close guard, saves via button and shortcut, then checks the disk bytes. It does not validate macOS-specific dialogs, Metal presentation, actual pixel colors, accessibility, keyboard layout or display latency. Linux builds need GPUI native dependencies including X11, xkbcommon and fontconfig.
+For a standalone workspace I/O benchmark, run `bash scripts/workspace-bench.sh` with Rust and Python 3. See [measurements and limitations](docs/performance.md).
+
+The original Linux development build linked and its test suite passed. Tests cover path restrictions, lazy file listing, duplicate creation, binary rejection, Unicode round trips, external edits, a real PTY round trip and a headless GPUI window. The window test clicks project rows and tabs, enters Kotlin text, verifies the dirty-close guard, saves via button and shortcut, then checks the disk bytes. It does not validate macOS-specific dialogs, Metal presentation, actual pixel colors, accessibility, keyboard layout or display latency. Linux builds need GPUI native dependencies including X11, xkbcommon and fontconfig.
 
 ## Current boundaries
 
