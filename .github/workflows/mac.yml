@@ -8,8 +8,9 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: rustup update stable && rustup default stable
+      - run: rustup show active-toolchain
       - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets --features ui-test -- -D warnings
       - run: bash scripts/mac-check.sh --build-only
       - run: ditto -c -k --keepParent target/Strand.app target/Strand-mac.zip
       - uses: actions/upload-artifact@v4
