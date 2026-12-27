@@ -73,10 +73,14 @@ impl Project {
         if !full.is_file() {
             return Err(err("Expected a regular file"));
         }
-        let mut text = String::new();
-        fs::File::open(full)?
-            .take(MAX + 1)
-            .read_to_string(&mut text)?;
+        let reader = fs::File::open(full)?;
+        let size = reader.metadata()?.len();
+        if size > MAX {
+            return Err(err("Open a UTF-8 text file up to 8 MiB"));
+        }
+        // Leave room for the EOF probe and still bound reads if the file grows.
+        let mut text = String::with_capacity(size as usize + 1);
+        reader.take(MAX + 1).read_to_string(&mut text)?;
         if text.len() as u64 > MAX || text.contains('\0') {
             return Err(err("Open a UTF-8 text file up to 8 MiB"));
         }
@@ -98,6 +102,27 @@ impl Project {
                 .create_new(true)
                 .open(target)
                 .map(drop)
+        }
+    }
+    fn matches_snapshot(&self, file: &File) -> Result<bool> {
+        let full = self.resolve(&file.path)?;
+        if !full.is_file() {
+            return Err(err("Expected a regular file"));
+        }
+        let mut disk = fs::File::open(full)?;
+        let mut remaining = file.saved.as_bytes();
+        // Compare bytes directly. Even an invalid UTF-8 replacement is a conflict.
+        let mut chunk = [0; 64 * 1024];
+        loop {
+            match disk.read(&mut chunk) {
+                Ok(0) => return Ok(remaining.is_empty()),
+                Ok(n) => match remaining.strip_prefix(&chunk[..n]) {
+                    Some(rest) => remaining = rest,
+                    None => return Ok(false),
+                },
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(e),
+            }
         }
     }
     pub fn save(&self, file: &mut File, new: String) -> Result<()> {
@@ -126,7 +151,7 @@ impl Project {
             writer.write_all(new.as_bytes())?;
             writer.set_permissions(permissions)?;
             writer.sync_all()?;
-            if self.read(&file.path)?.saved != file.saved {
+            if !self.matches_snapshot(file)? {
                 return Err(err(
                     "File changed on disk. Buffer retained. Review external edits before saving.",
                 ));
@@ -173,6 +198,44 @@ mod tests {
             assert!(p.save(&mut file, "mine".into()).is_err());
             assert_eq!(p.read(name).unwrap().saved, "external");
             assert_eq!(p.children(Path::new("")).unwrap().len(), 1)
+        })
+    }
+    #[test]
+    fn changed_bytes_retain_snapshot_and_external_file() {
+        fixture(|p| {
+            let path = Path::new("Large.kt");
+            let original = "a".repeat(128 * 1024 + 3);
+            fs::write(p.0.join(path), &original).unwrap();
+            let mut file = p.read(path).unwrap();
+            for offset in [0, 65535, 65536, original.len() - 1] {
+                let mut external = original.as_bytes().to_vec();
+                external[offset] = 0xff;
+                fs::write(p.0.join(path), &external).unwrap();
+                let err = p.save(&mut file, "mine".into()).unwrap_err();
+                assert!(err.to_string().contains("File changed on disk"));
+                assert_eq!(file.saved, original);
+                assert_eq!(fs::read(p.0.join(path)).unwrap(), external);
+                assert_eq!(p.children(Path::new("")).unwrap().len(), 1);
+            }
+            fs::write(p.0.join(path), &original).unwrap();
+            p.save(&mut file, String::new()).unwrap();
+            fs::write(p.0.join(path), "appended").unwrap();
+            assert!(p.save(&mut file, "mine".into()).is_err());
+            assert_eq!(p.read(path).unwrap().saved, "appended");
+        })
+    }
+    #[test]
+    fn text_size_limit_includes_exact_boundary() {
+        fixture(|p| {
+            let path = Path::new("Limit.kt");
+            let text = "a".repeat(MAX as usize);
+            fs::write(p.0.join(path), &text).unwrap();
+            let mut file = p.read(path).unwrap();
+            assert_eq!(file.saved, text);
+            assert!(p.save(&mut file, format!("{text}!")).is_err());
+            p.save(&mut file, "short".into()).unwrap();
+            fs::write(p.0.join(path), format!("{text}!")).unwrap();
+            assert!(p.read(path).is_err());
         })
     }
     #[test]
