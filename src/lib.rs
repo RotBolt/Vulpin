@@ -1,4 +1,5 @@
 //! Workspace primitives shared by Strand clients. Paths are relative to a canonical project root.
+pub mod buffer;
 use std::{
     fs::{self, OpenOptions},
     io::{self, Read, Write},

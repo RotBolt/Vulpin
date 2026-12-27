@@ -12,7 +12,7 @@ use std::{
     path::{Path, PathBuf},
     time::Instant,
 };
-use strand::{Entry, File, Project, language};
+use strand::{Entry, File, Project, buffer::Buffer, language};
 use terminal::Shell;
 
 const BG: u32 = 0x1b1d22;
@@ -28,11 +28,8 @@ fn name(p: &Path) -> String {
         .into_owned()
 }
 struct Tab {
-    file: File,
+    buffer: Buffer,
     state: Entity<EditorState>,
-    dirty: bool,
-    revision: u64,
-    saving: bool,
     _sub: Subscription,
 }
 struct Studio {
@@ -53,7 +50,7 @@ impl Studio {
         let me = cx.weak_entity();
         w.on_window_should_close(cx, move |_, cx| {
             me.update(cx, |s, cx| {
-                if s.tabs.iter().any(|t| t.dirty || t.saving) {
+                if s.tabs.iter().any(|t| t.buffer.dirty() || t.buffer.saving()) {
                     s.status = "Unsaved files • save or close modified tabs before quitting".into();
                     cx.notify();
                     false
@@ -115,7 +112,7 @@ impl Studio {
         self.active = i;
         if let Some(tab) = self.tabs.get(i) {
             tab.state.update(cx, |e, cx| e.focus(w, cx));
-            self.status = tab.file.path.display().to_string()
+            self.status = tab.buffer.path().display().to_string()
         } else {
             self.root_focus.focus(w, cx);
             self.status = "Ready".into()
@@ -123,7 +120,7 @@ impl Studio {
         cx.notify()
     }
     fn open(&mut self, path: PathBuf, w: &mut Window, cx: &mut Context<Self>) {
-        if let Some(i) = self.tabs.iter().position(|t| t.file.path == path) {
+        if let Some(i) = self.tabs.iter().position(|t| t.buffer.path() == path) {
             self.select(i, w, cx);
             return;
         }
@@ -142,7 +139,7 @@ impl Studio {
         .detach()
     }
     fn mount(&mut self, file: File, w: &mut Window, cx: &mut Context<Self>) {
-        if let Some(i) = self.tabs.iter().position(|t| t.file.path == file.path) {
+        if let Some(i) = self.tabs.iter().position(|t| t.buffer.path() == file.path) {
             self.select(i, w, cx);
             return;
         }
@@ -155,24 +152,20 @@ impl Studio {
                 .default_value(file.saved.clone())
         });
         let sub = cx.subscribe(&state, |s, source, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Change) {
-                if let Some(t) = s.tabs.iter_mut().find(|t| t.state == source) {
-                    let refresh = !t.dirty || s.confirm;
-                    t.dirty = true;
-                    t.revision += 1;
-                    s.confirm = false;
-                    if refresh {
-                        cx.notify()
-                    }
+            if matches!(event, InputEvent::Change)
+                && let Some(t) = s.tabs.iter_mut().find(|t| t.state == source)
+            {
+                let refresh = !t.buffer.dirty() || s.confirm;
+                t.buffer.changed();
+                s.confirm = false;
+                if refresh {
+                    cx.notify()
                 }
             }
         });
         self.tabs.push(Tab {
-            file,
+            buffer: Buffer::new(file),
             state,
-            dirty: false,
-            revision: 0,
-            saving: false,
             _sub: sub,
         });
         self.select(self.tabs.len() - 1, w, cx)
@@ -181,44 +174,38 @@ impl Studio {
         let Some(t) = self.tabs.get_mut(self.active) else {
             return;
         };
-        if t.saving {
+        if t.buffer.saving() {
             return;
         }
         let txt = t.state.read(cx).value().to_string();
-        if txt == t.file.saved {
-            t.dirty = false;
-            self.confirm = false;
+        self.confirm = false;
+        let Some(save) = t.buffer.begin_save(txt) else {
+            self.status = "No changes to save".into();
             cx.notify();
             return;
-        }
-        let mut f = File {
-            path: t.file.path.clone(),
-            saved: t.file.saved.clone(),
         };
-        let rev = t.revision;
         let project = self.project.clone();
-        t.saving = true;
         self.status = "Saving…".into();
-        self.confirm = false;
         cx.notify();
-        let task = cx.background_executor().spawn(async move {
-            let r = project.save(&mut f, txt);
-            (f, r)
-        });
+        let task = cx
+            .background_executor()
+            .spawn(async move { save.write(&project) });
         cx.spawn(async move |me, cx| {
-            let (f, r) = task.await;
+            let done = task.await;
             let _ = me.update(cx, |s, cx| {
-                if let Some(t) = s.tabs.iter_mut().find(|t| t.file.path == f.path) {
-                    t.saving = false;
-                    match r {
-                        Ok(()) => {
-                            t.dirty = t.revision != rev
-                                && t.state.read(cx).value().as_ref() != f.saved.as_str();
-                            s.status = format!("Saved {}", f.path.display());
-                            t.file = f
-                        }
-                        Err(e) => s.status = e.to_string(),
-                    }
+                if let Some(t) = s.tabs.iter_mut().find(|t| t.buffer.expects(&done)) {
+                    s.status = match t.buffer.finish_save(done) {
+                        Ok(()) => format!(
+                            "Saved {}{}",
+                            t.buffer.path().display(),
+                            if t.buffer.dirty() {
+                                " · newer edits unsaved"
+                            } else {
+                                ""
+                            }
+                        ),
+                        Err(e) => e.to_string(),
+                    };
                     cx.notify()
                 }
             });
@@ -229,10 +216,10 @@ impl Studio {
         let Some(t) = self.tabs.get(self.active) else {
             return;
         };
-        if t.saving {
+        if t.buffer.saving() {
             return;
         }
-        if t.dirty && !discard {
+        if t.buffer.dirty() && !discard {
             self.confirm = true;
             cx.notify();
             return;
@@ -385,7 +372,11 @@ impl Studio {
                 "o" => self.choose(cx),
                 "n" => self.new_file(w, cx),
                 "q" => {
-                    if self.tabs.iter().any(|t| t.dirty || t.saving) {
+                    if self
+                        .tabs
+                        .iter()
+                        .any(|t| t.buffer.dirty() || t.buffer.saving())
+                    {
                         self.status = "Save or close modified tabs before quitting".into();
                         cx.notify()
                     } else {
@@ -454,7 +445,7 @@ impl Render for Studio {
                     .children(rows.into_iter().enumerate().map(|(i, e)| {
                         let p = e.path;
                         let open = self.expanded.contains(&p);
-                        let active = current.is_some_and(|t| t.file.path == p);
+                        let active = current.is_some_and(|t| t.buffer.path() == p);
                         let symbol = if e.folder {
                             if open { "▾" } else { "▸" }
                         } else if language(&p) == "kotlin" {
@@ -543,8 +534,8 @@ impl Render for Studio {
                             .hover(|d| d.bg(rgb(EDGE)))
                             .child(format!(
                                 "{}{}",
-                                name(&t.file.path),
-                                if t.dirty { "  ●" } else { "" }
+                                name(t.buffer.path()),
+                                if t.buffer.dirty() { "  ●" } else { "" }
                             ))
                             .on_click(cx.listener(move |s, _, w, cx| s.select(i, w, cx)))
                     })),
@@ -679,7 +670,11 @@ impl Render for Studio {
                             .text_color(rgb(DIM))
                             .child(self.status.clone()),
                     )
-                    .child(current.map(|t| language(&t.file.path)).unwrap_or("UTF-8")),
+                    .child(
+                        current
+                            .map(|t| language(t.buffer.path()))
+                            .unwrap_or("UTF-8"),
+                    ),
             )
     }
 }
@@ -774,7 +769,7 @@ mod workflow {
         .unwrap();
         cx.run_until_parked();
         assert_eq!(p.read(Path::new("A.kt")).unwrap().saved, "val strand = 42");
-        cx.update(|cx| assert!(!v.read(cx).tabs[0].dirty));
+        cx.update(|cx| assert!(!v.read(cx).tabs[0].buffer.dirty()));
         cx.update_window(h.into(), |_, w, cx| {
             let editor = v.read(cx).tabs[0].state.clone();
             w.click(("input", editor.entity_id()), cx);
@@ -797,7 +792,7 @@ mod workflow {
                 tab.state.read(cx).value().to_string(),
                 p.read(Path::new("A.kt")).unwrap().saved
             );
-            assert!(!tab.dirty);
+            assert!(!tab.buffer.dirty());
         });
         std::fs::remove_dir_all(root).unwrap();
     }
