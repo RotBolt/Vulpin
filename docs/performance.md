@@ -18,9 +18,50 @@ Three alternating pairs used the same harness, first with the library from `99bc
 
 This workload stresses repeated maximum-size files. Peak RSS is a high-water mark across the whole run, including setup and allocator effects. It cannot establish a leak, per-file cost, desktop memory, typing latency or startup time. The two changes were measured together.
 
-## Desktop baseline pending
+### Independent repeat on the same Mac
 
-No desktop budgets have been established. Record commit, build profile, hardware, OS, toolchain, project revision and size, cache state, sample count, median and p95. Keep raw samples. Separate IDE cost from helpers and report process-tree totals, including shells, JVMs and workers. Note shared pages when summing RSS.
+One further pair on Rust 1.92.0 using the same harness measured 534.91 MiB peak RSS with `99bc8aa` and 25.73 MiB with the changes in `8b03683`. Read medians were 2.240 and 1.678 ms. Save medians were 11.976 and 10.030 ms. The fixture and process scope are unchanged.
+
+## Project queries
+
+On the M1 Max with 32 GiB, macOS 26.5.1 and Rust 1.92.0, run `rustc -O --edition 2024 --test src/lib.rs -o target/queries` then `target/queries navigation::tests::large_project_queries --ignored --nocapture`. The test creates 64 directories with 64 tiny Kotlin files each. It checks 64 matches for each query. These worker times omit the picker's 90 ms debounce, rendering and open buffers.
+
+| Query | First run (ms) | Five warm runs (ms) | Warm median (ms) |
+| --- | --- | --- | --- |
+| File name `scr63` | 5.431 | 4.749, 4.943, 4.778, 4.807, 4.809 | 4.807 |
+| Literal `class Screen63` | 79.275 | 76.066, 79.167, 78.511, 78.451, 77.969 | 78.451 |
+
+## Mac release baseline · 2026-12-27
+
+Release build `2e1b9c6`, M1 Max, 32 GiB, macOS 26.5.1, Xcode 26.5, Rust 1.101.0. Use the signed bundle from the Mac check and the 678-byte sample at that revision. Reproduce the [raw launch log](measurements/macos-m1max-registered.log) with these commands.
+
+```sh
+swiftc -O scripts/desktop-bench.swift -o target/desktop-bench
+STRAND_BENCH_FILE=src/Partition.kt target/desktop-bench --registered examples/learning 6
+```
+
+The machine had already run Strand. Discarding run 1, the five warm launches took a median 404.586 ms and nearest-rank p95 491.640 ms from starting the process to observing a registered window. From Rust main to installing and requesting focus for the first editor, the median was 444.377 ms and p95 507.099 ms. These clocks start at different points. Only three of six runs reached the next GPUI frame callback during observation. Treat occluded and visible runs separately when setting targets.
+
+Without `--registered`, an earlier first launch took 1,385 ms to an onscreen window. A second attempt timed out after 20 s, as did a later single run. Core Graphics reported an offscreen window despite a running process and a responsive accessibility tree. Resizing refreshed captures. Launch Services via `open -n target/Strand.app --args "$PWD/examples/learning" src/Partition.kt` subsequently produced a visible window. A profiled Launch Services run on the disposable copy measured 209.716 ms to the editor and 54.118 ms from the open request to the next GPUI callback. Eight character key events took 573, 406, 350, 373, 362, 349, 211 and 573 microseconds to that callback. GPUI can run the callback before presentation. Cold cache startup, first visible text and physical key-to-pixel latency remain unmeasured.
+
+### Memory and CPU
+
+Use `target/desktop-bench --attach PID 3` for three roughly one-second intervals. RSS is summed across descendants and can double count shared pages. CPU uses 10 ms process time increments, with 100% equal to a full core. Short-lived children can be missed. The first row used the final visible bundle. Other rows used the preceding UI build before automatic explorer expansion, with intermittent occlusion. The Git fixture contained Partition.kt, a 367-byte binary search example and Large.kt (package declaration, blank line and 24,000 generated functions, 948,908 bytes). The terminal used /bin/sh.
+
+| State | Processes | Tree RSS samples (MiB) | Tree CPU (%) |
+| --- | --- | --- | --- |
+| Visible Partition.kt | 1 | 124.969 / 124.969 / 124.969 | 0.906 / 0.894 / 1.813 |
+| Two tabs, unsaved edit | 1 | 123.344 / 123.344 / 123.344 | 0 / 0 / 0 |
+| Two tabs, Git and terminal | 2 | 125.625 / 125.625 / 125.625 | 0 / 0 / 0 |
+| Third tab Large.kt, shell hidden | 2 | 263.875 / 263.875 / 263.875 | 0 / 0.904 / 0 |
+| Large.kt closed | 2 | 266.781 / 266.781 / 266.781 | 0 / 0 / 0 |
+| All tabs closed | 2 | 266.797 / 266.750 / 266.750 | 0 / 0 / 0 |
+
+Large.kt took 1.600 ms to mount and request focus. Highlighting and painting continue afterward. After close, `vmmap -summary` measured Strand's physical footprint at 90.5 MiB (239.2 MiB peak), with 86.9 MiB resident in empty MALLOC_SMALL regions. RSS alone cannot establish a leak. Closing the project ended both processes. Repeat with a second project window still open to measure retained shared resources.
+
+Proposed regression checks on this machine are a 140 MiB median tree RSS ceiling and 2% median CPU after settling on the visible sample, and 550 ms median from main to editor on the registered launch workload. These rounded thresholds allow headroom over the small samples. Repeat under consistent visibility before enforcing in CI.
+
+## Remaining measurements
 
 | Workload | Measure |
 | --- | --- |

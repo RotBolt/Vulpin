@@ -1,0 +1,40 @@
+strand: window model ready in 92.135708ms
+strand: first_editor_us=275998
+strand: open bytes=678 tabs=1 focused_us=78231
+strand: open_frame_us=159121
+run,pid,sample,elapsed_ms,registered_ms,processes,root_rss_mib,tree_rss_mib,root_cpu_pct,tree_cpu_pct
+1,27765,1,3899.557,757.689,1,114.688,114.688,0.909,0.909
+1,27765,2,5007.156,757.689,1,114.875,114.875,0.903,0.903
+1,27765,3,6122.670,757.689,1,114.875,114.875,0.896,0.896
+strand: window model ready in 99.468417ms
+strand: first_editor_us=444377
+strand: open bytes=678 tabs=1 focused_us=89159
+2,27771,1,3528.239,404.586,1,96.312,96.312,0.000,0.000
+2,27771,2,4629.853,404.586,1,96.328,96.328,0.000,0.000
+2,27771,3,5725.664,404.586,1,96.328,96.328,0.913,0.913
+strand: window model ready in 98.612625ms
+strand: first_editor_us=283287
+strand: open bytes=678 tabs=1 focused_us=77057
+strand: open_frame_us=153557
+3,28116,1,3344.760,187.772,1,114.562,114.562,0.896,0.896
+3,28116,2,4467.198,187.772,1,114.562,114.562,0.891,0.891
+3,28116,3,5570.163,187.772,1,114.656,114.656,0.907,0.907
+strand: window model ready in 89.38825ms
+strand: first_editor_us=507099
+strand: open bytes=678 tabs=1 focused_us=63297
+4,28127,1,3617.337,491.640,1,96.266,96.266,0.000,0.000
+4,28127,2,4717.543,491.640,1,96.312,96.312,0.000,0.000
+4,28127,3,5825.687,491.640,1,96.250,96.250,0.000,0.000
+strand: window model ready in 92.350375ms
+strand: first_editor_us=270160
+strand: open bytes=678 tabs=1 focused_us=67036
+strand: open_frame_us=162050
+5,28751,1,3342.899,188.599,1,114.859,114.859,0.910,0.910
+5,28751,2,4461.001,188.599,1,114.859,114.859,1.789,1.789
+5,28751,3,5564.477,188.599,1,114.875,114.875,0.906,0.906
+strand: window model ready in 105.375167ms
+strand: first_editor_us=479427
+strand: open bytes=678 tabs=1 focused_us=80962
+6,28758,1,3609.968,474.501,1,99.109,99.109,0.000,0.000
+6,28758,2,4713.509,474.501,1,99.125,99.125,0.000,0.000
+6,28758,3,5816.842,474.501,1,99.125,99.125,0.000,0.000

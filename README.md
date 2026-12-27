@@ -53,4 +53,4 @@ The original Linux development build linked and its test suite passed. Tests cov
 - Text files only, UTF-8 up to 8 MiB. Symlinks and common generated directories are omitted. External changes are checked on save, with a remaining race between the final check and rename. Save replaces the file with a sibling temporary file and preserves Unix permissions. Extended metadata and hard-link identity are not retained. No autosave or crash recovery. Do not use this as your only copy.
 - One fixed-size 96×11 PTY per window, plain text screen with 1,000 history lines. No full color, terminal selection, IME or dynamic PTY resize yet. Only open trusted projects.
 - Kotlin and Kotlin script syntax with Tree-sitter. No semantic language server, builds UI, agents, TUI or persistent workspace daemon yet. The sample is source-only. No Kotlin SDK is bundled.
-- Model construction time printed on launch excludes first paint. No macOS performance targets are claimed.
+- Model construction time printed on launch excludes first paint. See [Mac measurements and proposed regression checks](docs/performance.md) and [native screenshots](docs/development.md).

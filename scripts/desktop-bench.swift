@@ -3,6 +3,7 @@
 //
 // swift scripts/desktop-bench.swift examples/learning 5
 // swift scripts/desktop-bench.swift --attach <strand-pid> 30
+// STRAND_BENCH_FILE=src/Partition.kt swift scripts/desktop-bench.swift --registered examples/learning 5
 //
 // The first normal on-screen window is a proxy for presentation. Core Graphics
 // cannot tell us when text was painted or when the editor accepted input.
@@ -21,21 +22,22 @@ func now() -> Double {
     Double(DispatchTime.now().uptimeNanoseconds) / 1e9
 }
 
-func firstWindow(_ app: Process, since start: Double) throws -> Double {
+func firstWindow(_ app: Process, since start: Double, registered: Bool) throws -> Double {
     while app.isRunning && now() - start < 20 {
         let windows = CGWindowListCopyWindowInfo(
-            [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID
+            registered ? [.excludeDesktopElements] : [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID
         ) as? [[String: Any]]
         if windows?.contains(where: {
             $0[kCGWindowOwnerPID as String] as? pid_t == app.processIdentifier
                 && $0[kCGWindowLayer as String] as? Int == 0
                 && ($0[kCGWindowAlpha as String] as? Double ?? 0) > 0
+                && (($0[kCGWindowBounds as String] as? [String: Any])?["Width"] as? Double ?? 0) > 500
         }) == true {
             return now() - start
         }
         Thread.sleep(forTimeInterval: 0.005)
     }
-    throw Failure(app.isRunning ? "No on-screen window within 20 s" : "Strand exited before displaying a window")
+    throw Failure(app.isRunning ? "No matching window within 20 s" : "Strand exited before displaying a window")
 }
 
 struct Usage {
@@ -113,12 +115,14 @@ func monitor(pid: pid_t, run: Int, start: Double, window: Double?, samples: Int)
 
 func benchmark(_ args: [String]) throws {
     let attach = args.first == "--attach"
-    let params = args.dropFirst(attach ? 1 : 0)
+    let registered = args.first == "--registered"
+    let params = args.dropFirst(attach || registered ? 1 : 0)
     guard (1...2).contains(params.count), let subject = params.first,
           let count = Int(params.dropFirst().first ?? (attach ? "30" : "1")), count > 0 else {
-        throw Failure("Usage: swift scripts/desktop-bench.swift DIRECTORY [RUNS] | --attach PID [SAMPLES]")
+        throw Failure("Usage: swift scripts/desktop-bench.swift [--registered] DIRECTORY [RUNS] | --attach PID [SAMPLES]")
     }
-    print("run,pid,sample,elapsed_ms,first_window_ms,processes,root_rss_mib,tree_rss_mib,root_cpu_pct,tree_cpu_pct")
+    let metric = registered ? "registered_ms" : "first_window_ms"
+    print("run,pid,sample,elapsed_ms,\(metric),processes,root_rss_mib,tree_rss_mib,root_cpu_pct,tree_cpu_pct")
     if attach {
         var path = [UInt8](repeating: 0, count: Int(4 * MAXPATHLEN))
         guard let pid = pid_t(subject), pid > 0,
@@ -137,6 +141,10 @@ func benchmark(_ args: [String]) throws {
         let app = Process()
         app.executableURL = binary
         app.arguments = [fixture.path]
+        if let file = ProcessInfo.processInfo.environment["STRAND_BENCH_FILE"] {
+            app.arguments?.append(file)
+            app.environment = ProcessInfo.processInfo.environment.merging(["STRAND_PROFILE": "1"]) { _, new in new }
+        }
         app.standardOutput = FileHandle.nullDevice
         let start = now()
         try app.run()
@@ -146,7 +154,7 @@ func benchmark(_ args: [String]) throws {
                 app.waitUntilExit()
             }
         }
-        let window = try firstWindow(app, since: start)
+        let window = try firstWindow(app, since: start, registered: registered)
         Thread.sleep(forTimeInterval: 2)
         try monitor(pid: app.processIdentifier, run: run, start: start, window: window, samples: 3)
     }
