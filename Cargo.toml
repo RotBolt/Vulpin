@@ -1,0 +1,19 @@
+[package]
+name = "strand"
+version = "0.1.0"
+edition = "2024"
+[features]
+default = ["desktop"]
+ui-test = ["desktop","gpui-kit/test-support"]
+desktop = ["dep:gpui-kit", "dep:portable-pty", "dep:vt100"]
+[dependencies]
+async-channel = "2.5"
+gpui-kit = { version = "=1.1.0", features=["tree-sitter-kotlin"], optional=true }
+portable-pty = {version="0.9",optional=true}
+vt100 = {version="0.16",optional=true}
+[[bin]]
+name="strand"
+path="src/main.rs"
+required-features=["desktop"]
+[profile.dev]
+debug=0

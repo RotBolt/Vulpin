@@ -1,0 +1,804 @@
+mod terminal;
+use gpui_kit::{
+    component::{
+        Theme, ThemeMode,
+        input::{Editor, EditorState, InputEvent},
+    },
+    prelude::*,
+    *,
+};
+use std::{
+    collections::{HashMap, HashSet},
+    path::{Path, PathBuf},
+    time::Instant,
+};
+use strand::{Entry, File, Project, language};
+use terminal::Shell;
+
+const BG: u32 = 0x1b1d22;
+const PANEL: u32 = 0x23262d;
+const EDGE: u32 = 0x373c46;
+const DIM: u32 = 0xaab2c0;
+const INK: u32 = 0xe3e8f2;
+const BLUE: u32 = 0x86afff;
+fn name(p: &Path) -> String {
+    p.file_name()
+        .unwrap_or(p.as_os_str())
+        .to_string_lossy()
+        .into_owned()
+}
+struct Tab {
+    file: File,
+    state: Entity<EditorState>,
+    dirty: bool,
+    revision: u64,
+    saving: bool,
+    _sub: Subscription,
+}
+struct Studio {
+    project: Project,
+    folders: HashMap<PathBuf, Vec<Entry>>,
+    expanded: HashSet<PathBuf>,
+    tabs: Vec<Tab>,
+    active: usize,
+    status: String,
+    root_focus: FocusHandle,
+    term_focus: FocusHandle,
+    shell: Option<Shell>,
+    visible: bool,
+    confirm: bool,
+}
+impl Studio {
+    fn new(project: Project, w: &mut Window, cx: &mut Context<Self>) -> Self {
+        let me = cx.weak_entity();
+        w.on_window_should_close(cx, move |_, cx| {
+            me.update(cx, |s, cx| {
+                if s.tabs.iter().any(|t| t.dirty || t.saving) {
+                    s.status = "Unsaved files • save or close modified tabs before quitting".into();
+                    cx.notify();
+                    false
+                } else {
+                    true
+                }
+            })
+            .unwrap_or(true)
+        });
+        let mut s = Self {
+            project,
+            folders: HashMap::new(),
+            expanded: HashSet::new(),
+            tabs: vec![],
+            active: 0,
+            status: "Ready".into(),
+            root_focus: cx.focus_handle(),
+            term_focus: cx.focus_handle(),
+            shell: None,
+            visible: false,
+            confirm: false,
+        };
+        s.root_focus.focus(w, cx);
+        s.scan(PathBuf::new(), cx);
+        s
+    }
+    fn scan(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let p = self.project.clone();
+        let key = path.clone();
+        let task = cx
+            .background_executor()
+            .spawn(async move { p.children(&path) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |s, cx| {
+                match result {
+                    Ok(v) => {
+                        s.folders.insert(key, v);
+                    }
+                    Err(e) => s.status = e.to_string(),
+                }
+                cx.notify()
+            });
+        })
+        .detach()
+    }
+    fn rows(&self, key: &Path, rows: &mut Vec<Entry>) {
+        if let Some(items) = self.folders.get(key) {
+            for r in items {
+                rows.push(r.clone());
+                if r.folder && self.expanded.contains(&r.path) {
+                    self.rows(&r.path, rows)
+                }
+            }
+        }
+    }
+    fn select(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
+        self.confirm = false;
+        self.active = i;
+        if let Some(tab) = self.tabs.get(i) {
+            tab.state.update(cx, |e, cx| e.focus(w, cx));
+            self.status = tab.file.path.display().to_string()
+        } else {
+            self.root_focus.focus(w, cx);
+            self.status = "Ready".into()
+        }
+        cx.notify()
+    }
+    fn open(&mut self, path: PathBuf, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(i) = self.tabs.iter().position(|t| t.file.path == path) {
+            self.select(i, w, cx);
+            return;
+        }
+        let p = self.project.clone();
+        let task = cx.background_executor().spawn(async move { p.read(&path) });
+        cx.spawn_in(w, async move |me, cx| {
+            let r = task.await;
+            let _ = me.update_in(cx, |s, w, cx| match r {
+                Ok(file) => s.mount(file, w, cx),
+                Err(e) => {
+                    s.status = e.to_string();
+                    cx.notify()
+                }
+            });
+        })
+        .detach()
+    }
+    fn mount(&mut self, file: File, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(i) = self.tabs.iter().position(|t| t.file.path == file.path) {
+            self.select(i, w, cx);
+            return;
+        }
+        let state = cx.new(|cx| {
+            EditorState::new(w, cx)
+                .language(language(&file.path))
+                .line_number(true)
+                .folding(true)
+                .soft_wrap(false)
+                .default_value(file.saved.clone())
+        });
+        let sub = cx.subscribe(&state, |s, source, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                if let Some(t) = s.tabs.iter_mut().find(|t| t.state == source) {
+                    let refresh = !t.dirty || s.confirm;
+                    t.dirty = true;
+                    t.revision += 1;
+                    s.confirm = false;
+                    if refresh {
+                        cx.notify()
+                    }
+                }
+            }
+        });
+        self.tabs.push(Tab {
+            file,
+            state,
+            dirty: false,
+            revision: 0,
+            saving: false,
+            _sub: sub,
+        });
+        self.select(self.tabs.len() - 1, w, cx)
+    }
+    fn save(&mut self, cx: &mut Context<Self>) {
+        let Some(t) = self.tabs.get_mut(self.active) else {
+            return;
+        };
+        if t.saving {
+            return;
+        }
+        let txt = t.state.read(cx).value().to_string();
+        if txt == t.file.saved {
+            t.dirty = false;
+            self.confirm = false;
+            cx.notify();
+            return;
+        }
+        let mut f = File {
+            path: t.file.path.clone(),
+            saved: t.file.saved.clone(),
+        };
+        let rev = t.revision;
+        let project = self.project.clone();
+        t.saving = true;
+        self.status = "Saving…".into();
+        self.confirm = false;
+        cx.notify();
+        let task = cx.background_executor().spawn(async move {
+            let r = project.save(&mut f, txt);
+            (f, r)
+        });
+        cx.spawn(async move |me, cx| {
+            let (f, r) = task.await;
+            let _ = me.update(cx, |s, cx| {
+                if let Some(t) = s.tabs.iter_mut().find(|t| t.file.path == f.path) {
+                    t.saving = false;
+                    match r {
+                        Ok(()) => {
+                            t.dirty = t.revision != rev
+                                && t.state.read(cx).value().as_ref() != f.saved.as_str();
+                            s.status = format!("Saved {}", f.path.display());
+                            t.file = f
+                        }
+                        Err(e) => s.status = e.to_string(),
+                    }
+                    cx.notify()
+                }
+            });
+        })
+        .detach()
+    }
+    fn close(&mut self, discard: bool, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(t) = self.tabs.get(self.active) else {
+            return;
+        };
+        if t.saving {
+            return;
+        }
+        if t.dirty && !discard {
+            self.confirm = true;
+            cx.notify();
+            return;
+        }
+        self.tabs.remove(self.active);
+        self.select(self.active.min(self.tabs.len().saturating_sub(1)), w, cx)
+    }
+    fn new_file(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let path = cx.prompt_for_new_path(&self.project.0, Some("NewFile.kt"));
+        cx.spawn_in(w, async move |me, cx| {
+            if let Ok(Ok(Some(path))) = path.await {
+                let _ = me.update_in(cx, |s, w, cx| {
+                    match path.strip_prefix(&s.project.0) {
+                        Ok(rel) => match s.project.create(rel, false) {
+                            Ok(()) => {
+                                s.scan(rel.parent().unwrap_or(Path::new("")).to_owned(), cx);
+                                s.open(rel.to_owned(), w, cx)
+                            }
+                            Err(e) => s.status = e.to_string(),
+                        },
+                        Err(_) => s.status = "Choose a location inside this project".into(),
+                    }
+                    cx.notify()
+                });
+            }
+        })
+        .detach()
+    }
+    fn choose(&mut self, cx: &mut Context<Self>) {
+        let pick = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("Open project".into()),
+        });
+        cx.spawn(async move |_, cx| {
+            if let Ok(Ok(Some(paths))) = pick.await {
+                if let Some(p) = paths.first().and_then(|p| Project::open(p).ok()) {
+                    let _ = cx.update(|cx| launch(p, cx));
+                }
+            }
+        })
+        .detach()
+    }
+    fn terminal(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.visible {
+            self.visible = false;
+            self.select(self.active, w, cx);
+            return;
+        }
+        if self.shell.as_ref().is_none_or(|t| t.ended) {
+            match Shell::start(&self.project.0) {
+                Ok((t, rx)) => {
+                    self.shell = Some(t);
+                    cx.spawn(async move |me, cx| {
+                        loop {
+                            let b = rx.recv().await.ok();
+                            let done = b.is_none();
+                            if me
+                                .update(cx, |s, cx| {
+                                    if let Some(t) = &mut s.shell {
+                                        if let Some(b) = b {
+                                            t.vt.process(&b);
+                                            for _ in 0..31 {
+                                                if let Ok(m) = rx.try_recv() {
+                                                    t.vt.process(&m)
+                                                } else {
+                                                    break;
+                                                }
+                                            }
+                                        } else {
+                                            t.ended = true
+                                        }
+                                        if s.visible {
+                                            cx.notify()
+                                        }
+                                    }
+                                })
+                                .is_err()
+                                || done
+                            {
+                                break;
+                            }
+                            cx.background_executor()
+                                .timer(std::time::Duration::from_millis(16))
+                                .await;
+                        }
+                    })
+                    .detach()
+                }
+                Err(e) => {
+                    self.status = e;
+                    cx.notify();
+                    return;
+                }
+            }
+        }
+        self.visible = true;
+        self.term_focus.focus(w, cx);
+        cx.notify()
+    }
+    fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        let k = &e.keystroke;
+        let m = k.modifiers;
+        if self.visible && self.term_focus.is_focused(w) && !m.platform && k.key != "f12" {
+            let screen = self.shell.as_mut().unwrap().vt.screen_mut();
+            if m.shift && matches!(k.key.as_str(), "pageup" | "pagedown") {
+                let n = screen.scrollback();
+                screen.set_scrollback(if k.key == "pageup" {
+                    n + 10
+                } else {
+                    n.saturating_sub(10)
+                });
+                cx.notify();
+                cx.stop_propagation();
+                return;
+            }
+            screen.set_scrollback(0);
+            let bytes = match k.key.as_str() {
+                "enter" => "\r",
+                "backspace" => "\x7f",
+                "tab" => "\t",
+                "escape" => "\x1b",
+                "space" => " ",
+                "up" => "\x1b[A",
+                "down" => "\x1b[B",
+                "left" => "\x1b[D",
+                "right" => "\x1b[C",
+                _ if m.control && k.key.len() == 1 => {
+                    let _ = self
+                        .shell
+                        .as_ref()
+                        .unwrap()
+                        .send(vec![k.key.as_bytes()[0] & 31]);
+                    cx.stop_propagation();
+                    return;
+                }
+                _ => k.key_char.as_deref().unwrap_or(""),
+            };
+            if !bytes.is_empty() && !self.shell.as_ref().unwrap().send(bytes.as_bytes().to_vec()) {
+                self.status = "Terminal unavailable".into();
+                cx.notify()
+            }
+        } else if k.key == "f12" && m.alt {
+            self.terminal(w, cx)
+        } else if m.platform || (!cfg!(target_os = "macos") && m.control) {
+            match k.key.as_str() {
+                "s" => self.save(cx),
+                "w" => self.close(false, w, cx),
+                "o" => self.choose(cx),
+                "n" => self.new_file(w, cx),
+                "q" => {
+                    if self.tabs.iter().any(|t| t.dirty || t.saving) {
+                        self.status = "Save or close modified tabs before quitting".into();
+                        cx.notify()
+                    } else {
+                        w.remove_window()
+                    }
+                }
+                _ => return,
+            }
+        } else {
+            return;
+        }
+        cx.stop_propagation()
+    }
+}
+fn action(label: &'static str) -> impl StatefulInteractiveElement + IntoElement {
+    div()
+        .id(label)
+        .test_support()
+        .px_2()
+        .py_1()
+        .rounded_sm()
+        .cursor_pointer()
+        .text_color(rgb(INK))
+        .hover(|d| d.bg(rgb(EDGE)))
+        .child(label)
+}
+impl Render for Studio {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut rows = vec![];
+        self.rows(Path::new(""), &mut rows);
+        let current = self.tabs.get(self.active);
+        let sidebar = div()
+            .w(px(238.))
+            .flex_shrink_0()
+            .bg(rgb(PANEL))
+            .border_r_1()
+            .border_color(rgb(EDGE))
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .px_3()
+                    .h(px(39.))
+                    .child("Project")
+                    .child(action("Refresh").on_click(cx.listener(|s, _, _, cx| {
+                        for p in s
+                            .expanded
+                            .iter()
+                            .cloned()
+                            .chain([PathBuf::new()])
+                            .collect::<Vec<_>>()
+                        {
+                            s.scan(p, cx)
+                        }
+                    }))),
+            )
+            .child(
+                div()
+                    .id("tree")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .children(rows.into_iter().enumerate().map(|(i, e)| {
+                        let p = e.path;
+                        let open = self.expanded.contains(&p);
+                        let active = current.is_some_and(|t| t.file.path == p);
+                        let symbol = if e.folder {
+                            if open { "▾" } else { "▸" }
+                        } else if language(&p) == "kotlin" {
+                            "K"
+                        } else {
+                            "·"
+                        };
+                        div()
+                            .id(("row", i))
+                            .test_support()
+                            .cursor_pointer()
+                            .h(px(27.))
+                            .flex()
+                            .items_center()
+                            .pl(px(12. + 14. * (p.components().count() - 1) as f32))
+                            .gap_2()
+                            .when(active, |d| d.bg(rgb(0x324561)))
+                            .hover(|d| d.bg(rgb(0x313945)))
+                            .child(
+                                div()
+                                    .text_color(rgb(if symbol == "K" { 0xcaabff } else { DIM }))
+                                    .child(symbol),
+                            )
+                            .child(div().truncate().child(name(&p)))
+                            .on_click(cx.listener(move |s, _, w, cx| {
+                                if e.folder {
+                                    if !s.expanded.remove(&p) {
+                                        s.expanded.insert(p.clone());
+                                        s.scan(p.clone(), cx)
+                                    }
+                                    cx.notify()
+                                } else {
+                                    s.open(p.clone(), w, cx)
+                                }
+                            }))
+                    })),
+            );
+        let bar = div()
+            .h(px(44.))
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .px_3()
+            .gap_2()
+            .bg(rgb(PANEL))
+            .border_b_1()
+            .border_color(rgb(EDGE))
+            .child(
+                div()
+                    .text_color(rgb(BLUE))
+                    .font_weight(FontWeight::BOLD)
+                    .child("◩  Strand"),
+            )
+            .child(div().text_color(rgb(DIM)).child("/"))
+            .child(name(&self.project.0))
+            .child(div().flex_1())
+            .child(action("Open project").on_click(cx.listener(|s, _, _, cx| s.choose(cx))))
+            .child(action("+ File").on_click(cx.listener(|s, _, w, cx| s.new_file(w, cx))))
+            .child(action("Save").on_click(cx.listener(|s, _, _, cx| s.save(cx))));
+        let tabs = div()
+            .flex()
+            .bg(rgb(PANEL))
+            .items_center()
+            .h(px(38.))
+            .flex_shrink_0()
+            .child(
+                div()
+                    .id("tabs")
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .overflow_x_scroll()
+                    .children(self.tabs.iter().enumerate().map(|(i, t)| {
+                        div()
+                            .id(("tab", i))
+                            .test_support()
+                            .flex_shrink_0()
+                            .cursor_pointer()
+                            .px_3()
+                            .h(px(38.))
+                            .flex()
+                            .items_center()
+                            .when(self.active == i, |d| {
+                                d.bg(rgb(BG)).border_b_2().border_color(rgb(BLUE))
+                            })
+                            .hover(|d| d.bg(rgb(EDGE)))
+                            .child(format!(
+                                "{}{}",
+                                name(&t.file.path),
+                                if t.dirty { "  ●" } else { "" }
+                            ))
+                            .on_click(cx.listener(move |s, _, w, cx| s.select(i, w, cx)))
+                    })),
+            )
+            .when(current.is_some(), |d| {
+                d.child(
+                    action("Close ×").on_click(cx.listener(|s, _, w, cx| s.close(false, w, cx))),
+                )
+            });
+        let mut body = div().flex_1().min_w_0().flex().flex_col().child(tabs);
+        if self.confirm {
+            body = body.child(
+                div()
+                    .flex()
+                    .bg(rgb(0x503831))
+                    .items_center()
+                    .gap_2()
+                    .px_3()
+                    .child("Unsaved changes")
+                    .child(action("Save file").on_click(cx.listener(|s, _, _, cx| s.save(cx))))
+                    .child(
+                        action("Discard & close")
+                            .on_click(cx.listener(|s, _, w, cx| s.close(true, w, cx))),
+                    )
+                    .child(action("Cancel").on_click(cx.listener(|s, _, _, cx| {
+                        s.confirm = false;
+                        cx.notify()
+                    }))),
+            )
+        }
+        body = body.child(if let Some(t) = current {
+            div()
+                .flex_1()
+                .min_h_0()
+                .overflow_hidden()
+                .font_family(if cfg!(target_os = "macos") {
+                    "Menlo"
+                } else {
+                    "DejaVu Sans Mono"
+                })
+                .text_size(px(14.))
+                .child(Editor::new(&t.state).h(relative(1.)).bordered(false))
+        } else {
+            div()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap_3()
+                .child(div().text_size(px(22.)).child(name(&self.project.0)))
+                .child(
+                    div()
+                        .text_color(rgb(DIM))
+                        .child("Select a source file in Project"),
+                )
+                .child(action("Open folder…").on_click(cx.listener(|s, _, _, cx| s.choose(cx))))
+        });
+        if self.visible
+            && let Some(t) = &self.shell
+        {
+            let screen = t.vt.screen();
+            let (row, col) = screen.cursor_position();
+            let mut lines = screen.rows(0, 96).collect::<Vec<_>>();
+            if screen.scrollback() == 0 && !screen.hide_cursor() && !t.ended {
+                let l = &mut lines[row as usize];
+                while l.chars().count() < (col as usize) {
+                    l.push(' ')
+                }
+                let index = l.char_indices().nth(col as usize).map_or(l.len(), |v| v.0);
+                l.insert(index, '▏');
+            }
+            body = body.child(
+                div()
+                    .id("shell")
+                    .track_focus(&self.term_focus)
+                    .bg(rgb(0x15171c))
+                    .border_t_1()
+                    .border_color(rgb(EDGE))
+                    .flex_shrink_0()
+                    .h(px(228.))
+                    .overflow_x_scroll()
+                    .px_3()
+                    .on_click(cx.listener(|s, _, w, cx| s.term_focus.focus(w, cx)))
+                    .child(div().text_color(rgb(BLUE)).py_1().child(if t.ended {
+                        "Shell exited · toggle Terminal to restart"
+                    } else {
+                        "Terminal    ·    Shift + Page Up / Down for history"
+                    }))
+                    .child(
+                        div()
+                            .font_family(if cfg!(target_os = "macos") {
+                                "Menlo"
+                            } else {
+                                "DejaVu Sans Mono"
+                            })
+                            .text_size(px(13.))
+                            .line_height(px(17.))
+                            .whitespace_nowrap()
+                            .children(lines.into_iter().map(|l| div().h(px(17.)).child(l))),
+                    ),
+            );
+        }
+        div()
+            .track_focus(&self.root_focus)
+            .capture_key_down(cx.listener(Self::key))
+            .size_full()
+            .flex()
+            .flex_col()
+            .text_size(px(13.))
+            .bg(rgb(BG))
+            .text_color(rgb(INK))
+            .child(bar)
+            .child(div().flex_1().min_h_0().flex().child(sidebar).child(body))
+            .child(
+                div()
+                    .flex()
+                    .h(px(32.))
+                    .flex_shrink_0()
+                    .items_center()
+                    .bg(rgb(PANEL))
+                    .px_2()
+                    .gap_3()
+                    .child(
+                        action("Terminal  ⌥F12")
+                            .on_click(cx.listener(|s, _, w, cx| s.terminal(w, cx))),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .truncate()
+                            .text_color(rgb(DIM))
+                            .child(self.status.clone()),
+                    )
+                    .child(current.map(|t| language(&t.file.path)).unwrap_or("UTF-8")),
+            )
+    }
+}
+fn launch(project: Project, cx: &mut App) {
+    let now = Instant::now();
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+            None,
+            size(px(1180.), px(760.)),
+            cx,
+        ))),
+        ..Default::default()
+    };
+    gpui_kit::open_window(options, cx, move |w, cx| {
+        w.set_window_title(&format!("{} — Strand", project.0.display()));
+        let view = cx.new(|cx| Studio::new(project, w, cx));
+        eprintln!("strand: window model ready in {:?}", now.elapsed());
+        view
+    })
+    .detach_and_log_err(cx);
+}
+fn main() {
+    let p = std::env::args_os().nth(1).unwrap_or_else(|| ".".into());
+    let project = Project::open(p).unwrap_or_else(|e| {
+        eprintln!("strand: {e}");
+        std::process::exit(1)
+    });
+    gpui_kit::application()
+        .with_assets(gpui_kit::assets::Assets)
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            Theme::change(ThemeMode::Dark, None, cx);
+            cx.activate(true);
+            cx.on_window_closed(|cx, _| {
+                if cx.windows().is_empty() {
+                    cx.quit()
+                }
+            })
+            .detach();
+            launch(project, cx)
+        });
+}
+
+#[cfg(all(test, feature = "ui-test"))]
+mod workflow {
+    use super::{AppContext, Context, Path, Project, Studio, TestAppContext, base, px, size};
+    use gpui_kit::test::TestWindowExt;
+    #[gpui_kit::test]
+    fn edit_switch_save_and_guard(cx: &mut TestAppContext) {
+        let root = std::env::temp_dir().join(format!("strand-window-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let p = Project::open(&root).unwrap();
+        for file in ["A.kt", "B.kts"] {
+            p.create(Path::new(file), false).unwrap()
+        }
+        cx.update(gpui_kit::init);
+        let mut view = None;
+        let h = cx.open_window(
+            size(px(1180.), px(760.)),
+            |w, cx: &mut Context<base::Root>| {
+                let s = cx.new(|cx| Studio::new(p.clone(), w, cx));
+                view = Some(s.clone());
+                base::Root::new(s, w, cx)
+            },
+        );
+        let v = view.unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| {
+            assert_eq!(v.read(cx).folders[Path::new("")].len(), 2);
+            w.click(("row", 0usize), cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| {
+            let editor = v.read(cx).tabs[0].state.clone();
+            assert_eq!(editor.read(cx).language_name(), "kotlin");
+            w.click(("input", editor.entity_id()), cx);
+            w.input("val strand = 42", cx);
+            assert_eq!(editor.read(cx).value(), "val strand = 42");
+            w.click(("row", 1usize), cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| {
+            assert_eq!(v.read(cx).active, 1);
+            w.click(("tab", 0usize), cx);
+            w.click("Close ×", cx);
+            assert!(v.read(cx).confirm);
+            assert_eq!(v.read(cx).tabs.len(), 2);
+            w.click("Save file", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        assert_eq!(p.read(Path::new("A.kt")).unwrap().saved, "val strand = 42");
+        cx.update(|cx| assert!(!v.read(cx).tabs[0].dirty));
+        cx.update_window(h.into(), |_, w, cx| {
+            let editor = v.read(cx).tabs[0].state.clone();
+            w.click(("input", editor.entity_id()), cx);
+            w.input("x", cx);
+            w.press(
+                if cfg!(target_os = "macos") {
+                    "cmd-s"
+                } else {
+                    "ctrl-s"
+                },
+                cx,
+            );
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update(|cx| {
+            let tab = &v.read(cx).tabs[0];
+            assert!(tab.state.read(cx).value().contains("x"));
+            assert_eq!(
+                tab.state.read(cx).value().to_string(),
+                p.read(Path::new("A.kt")).unwrap().saved
+            );
+            assert!(!tab.dirty);
+        });
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}
