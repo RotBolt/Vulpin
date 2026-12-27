@@ -1,3 +1,6 @@
+mod changes;
+mod picker;
+use changes::Changes;
 mod terminal;
 use gpui_kit::{
     component::{
@@ -7,6 +10,7 @@ use gpui_kit::{
     prelude::*,
     *,
 };
+use picker::{Mode, Picker};
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
@@ -44,6 +48,12 @@ struct Studio {
     shell: Option<Shell>,
     visible: bool,
     confirm: bool,
+    picker: Option<Picker>,
+    open_request: u64,
+    show_project: bool,
+    changes: Changes,
+    profile: bool,
+    launch_start: Option<Instant>,
 }
 impl Studio {
     fn new(project: Project, w: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -72,6 +82,12 @@ impl Studio {
             shell: None,
             visible: false,
             confirm: false,
+            picker: None,
+            open_request: 0,
+            show_project: true,
+            changes: Changes::default(),
+            profile: std::env::var_os("STRAND_PROFILE").is_some(),
+            launch_start: None,
         };
         s.root_focus.focus(w, cx);
         s.scan(PathBuf::new(), cx);
@@ -108,6 +124,8 @@ impl Studio {
         }
     }
     fn select(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
+        self.open_request += 1;
+        self.picker = None;
         self.confirm = false;
         self.active = i;
         if let Some(tab) = self.tabs.get(i) {
@@ -120,19 +138,57 @@ impl Studio {
         cx.notify()
     }
     fn open(&mut self, path: PathBuf, w: &mut Window, cx: &mut Context<Self>) {
+        self.open_at(path, None, w, cx)
+    }
+    fn open_at(
+        &mut self,
+        path: PathBuf,
+        target: Option<(std::ops::Range<usize>, String)>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_request += 1;
+        let request = self.open_request;
         if let Some(i) = self.tabs.iter().position(|t| t.buffer.path() == path) {
             self.select(i, w, cx);
+            self.reveal(target, cx);
             return;
         }
         let p = self.project.clone();
+        let started = self.profile.then(Instant::now);
         let task = cx.background_executor().spawn(async move { p.read(&path) });
         cx.spawn_in(w, async move |me, cx| {
             let r = task.await;
-            let _ = me.update_in(cx, |s, w, cx| match r {
-                Ok(file) => s.mount(file, w, cx),
-                Err(e) => {
-                    s.status = e.to_string();
-                    cx.notify()
+            let _ = me.update_in(cx, |s, w, cx| {
+                if s.open_request != request {
+                    return;
+                }
+                match r {
+                    Ok(file) => {
+                        let bytes = file.saved.len();
+                        s.mount(file, w, cx);
+                        s.reveal(target, cx);
+                        if let Some(start) = started {
+                            if let Some(launch) = s.launch_start.take() {
+                                eprintln!(
+                                    "strand: first_editor_us={}",
+                                    launch.elapsed().as_micros()
+                                );
+                            }
+                            eprintln!(
+                                "strand: open bytes={bytes} tabs={} focused_us={}",
+                                s.tabs.len(),
+                                start.elapsed().as_micros()
+                            );
+                            w.on_next_frame(move |_, _| {
+                                eprintln!("strand: open_frame_us={}", start.elapsed().as_micros())
+                            });
+                        }
+                    }
+                    Err(e) => {
+                        s.status = e.to_string();
+                        cx.notify()
+                    }
                 }
             });
         })
@@ -142,6 +198,17 @@ impl Studio {
         if let Some(i) = self.tabs.iter().position(|t| t.buffer.path() == file.path) {
             self.select(i, w, cx);
             return;
+        }
+        // A file opened from search or the CLI should be visible in Project.
+        for folder in file
+            .path
+            .ancestors()
+            .skip(1)
+            .filter(|p| !p.as_os_str().is_empty())
+        {
+            if self.expanded.insert(folder.to_owned()) {
+                self.scan(folder.to_owned(), cx);
+            }
         }
         let state = cx.new(|cx| {
             EditorState::new(w, cx)
@@ -158,6 +225,9 @@ impl Studio {
                 let refresh = !t.buffer.dirty() || s.confirm;
                 t.buffer.changed();
                 s.confirm = false;
+                if s.picker.as_ref().is_some_and(|p| p.mode == Mode::Text) {
+                    s.query(cx);
+                }
                 if refresh {
                     cx.notify()
                 }
@@ -177,7 +247,7 @@ impl Studio {
         if t.buffer.saving() {
             return;
         }
-        let txt = t.state.read(cx).value().to_string();
+        let txt = t.state.read(cx).text().to_string();
         self.confirm = false;
         let Some(save) = t.buffer.begin_save(txt) else {
             self.status = "No changes to save".into();
@@ -195,15 +265,20 @@ impl Studio {
             let _ = me.update(cx, |s, cx| {
                 if let Some(t) = s.tabs.iter_mut().find(|t| t.buffer.expects(&done)) {
                     s.status = match t.buffer.finish_save(done) {
-                        Ok(()) => format!(
-                            "Saved {}{}",
-                            t.buffer.path().display(),
+                        Ok(()) => {
                             if t.buffer.dirty() {
-                                " · newer edits unsaved"
-                            } else {
-                                ""
+                                t.buffer.reconcile(&t.state.read(cx).value());
                             }
-                        ),
+                            format!(
+                                "Saved {}{}",
+                                t.buffer.path().display(),
+                                if t.buffer.dirty() {
+                                    " · newer edits unsaved"
+                                } else {
+                                    ""
+                                }
+                            )
+                        }
                         Err(e) => e.to_string(),
                     };
                     cx.notify()
@@ -228,23 +303,32 @@ impl Studio {
         self.select(self.active.min(self.tabs.len().saturating_sub(1)), w, cx)
     }
     fn new_file(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let path = cx.prompt_for_new_path(&self.project.0, Some("NewFile.kt"));
+        let project = self.project.clone();
+        let pick = cx.prompt_for_new_path(&project.0, Some("NewFile.kt"));
         cx.spawn_in(w, async move |me, cx| {
-            if let Ok(Ok(Some(path))) = path.await {
-                let _ = me.update_in(cx, |s, w, cx| {
-                    match path.strip_prefix(&s.project.0) {
-                        Ok(rel) => match s.project.create(rel, false) {
-                            Ok(()) => {
-                                s.scan(rel.parent().unwrap_or(Path::new("")).to_owned(), cx);
-                                s.open(rel.to_owned(), w, cx)
-                            }
-                            Err(e) => s.status = e.to_string(),
-                        },
-                        Err(_) => s.status = "Choose a location inside this project".into(),
+            let Ok(Ok(Some(path))) = pick.await else {
+                return;
+            };
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    let rel = path.strip_prefix(&project.0).map_err(|_| {
+                        std::io::Error::other("Choose a location inside this project")
+                    })?;
+                    project.create(rel, false)?;
+                    Ok::<_, std::io::Error>(rel.to_owned())
+                })
+                .await;
+            let _ = me.update_in(cx, |s, w, cx| {
+                match result {
+                    Ok(rel) => {
+                        s.scan(rel.parent().unwrap_or(Path::new("")).to_owned(), cx);
+                        s.open(rel, w, cx)
                     }
-                    cx.notify()
-                });
-            }
+                    Err(e) => s.status = e.to_string(),
+                }
+                cx.notify()
+            });
         })
         .detach()
     }
@@ -255,16 +339,32 @@ impl Studio {
             multiple: false,
             prompt: Some("Open project".into()),
         });
-        cx.spawn(async move |_, cx| {
-            if let Ok(Ok(Some(paths))) = pick.await {
-                if let Some(p) = paths.first().and_then(|p| Project::open(p).ok()) {
-                    let _ = cx.update(|cx| launch(p, cx));
+        cx.spawn(async move |me, cx| {
+            if let Ok(Ok(Some(paths))) = pick.await
+                && let Some(path) = paths.into_iter().next()
+            {
+                let project = cx
+                    .background_executor()
+                    .spawn(async move { Project::open(path) })
+                    .await;
+                match project {
+                    Ok(p) => {
+                        cx.update(|cx| launch(p, None, cx));
+                    }
+                    Err(e) => {
+                        let _ = me.update(cx, |s, cx| {
+                            s.status = e.to_string();
+                            cx.notify()
+                        });
+                    }
                 }
             }
         })
         .detach()
     }
     fn terminal(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.picker = None;
+        self.open_request += 1;
         if self.visible {
             self.visible = false;
             self.select(self.active, w, cx);
@@ -324,6 +424,22 @@ impl Studio {
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         let k = &e.keystroke;
         let m = k.modifiers;
+        let command = m.platform || (!cfg!(target_os = "macos") && m.control);
+        if self.profile
+            && !command
+            && k.key_char.is_some()
+            && let Some(tab) = self.tabs.get(self.active)
+            && tab.state.read(cx).focus_handle(cx).is_focused(w)
+        {
+            let start = Instant::now();
+            w.on_next_frame(move |_, _| {
+                eprintln!("strand: input_frame_us={}", start.elapsed().as_micros())
+            });
+        }
+        if self.picker.is_some() && self.picker_key(k, w, cx) {
+            cx.stop_propagation();
+            return;
+        }
         if self.visible && self.term_focus.is_focused(w) && !m.platform && k.key != "f12" {
             let screen = self.shell.as_mut().unwrap().vt.screen_mut();
             if m.shift && matches!(k.key.as_str(), "pageup" | "pagedown") {
@@ -365,8 +481,26 @@ impl Studio {
             }
         } else if k.key == "f12" && m.alt {
             self.terminal(w, cx)
-        } else if m.platform || (!cfg!(target_os = "macos") && m.control) {
+        } else if command {
             match k.key.as_str() {
+                "o" if m.shift => self.show_picker(Mode::Files, w, cx),
+                "p" => self.show_picker(Mode::Files, w, cx),
+                "f" if m.shift => self.show_picker(Mode::Text, w, cx),
+                "r" if self.picker.is_none() => {
+                    if let Some(tab) = self.tabs.get(self.active) {
+                        tab.state.update(cx, |e, cx| e.open_search(true, cx));
+                    }
+                }
+                "1" => self.toggle_project(cx),
+                "9" => self.toggle_git(cx),
+                "[" | "]" if m.shift && !self.tabs.is_empty() => {
+                    let n = self.tabs.len();
+                    self.select(
+                        (self.active + if k.key == "[" { n - 1 } else { 1 }) % n,
+                        w,
+                        cx,
+                    )
+                }
                 "s" => self.save(cx),
                 "w" => self.close(false, w, cx),
                 "o" => self.choose(cx),
@@ -406,7 +540,9 @@ fn action(label: &'static str) -> impl StatefulInteractiveElement + IntoElement 
 impl Render for Studio {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let mut rows = vec![];
-        self.rows(Path::new(""), &mut rows);
+        if self.show_project && !self.changes.visible {
+            self.rows(Path::new(""), &mut rows);
+        }
         let current = self.tabs.get(self.active);
         let sidebar = div()
             .w(px(238.))
@@ -483,6 +619,11 @@ impl Render for Studio {
                             }))
                     })),
             );
+        let sidebar = if self.changes.visible {
+            self.changes.panel(cx)
+        } else {
+            sidebar
+        };
         let bar = div()
             .h(px(44.))
             .flex_shrink_0()
@@ -500,8 +641,16 @@ impl Render for Studio {
                     .child("◩  Strand"),
             )
             .child(div().text_color(rgb(DIM)).child("/"))
-            .child(name(&self.project.0))
+            .child(div().min_w_0().truncate().child(name(&self.project.0)))
             .child(div().flex_1())
+            .child(
+                action("Go to File")
+                    .on_click(cx.listener(|s, _, w, cx| s.show_picker(Mode::Files, w, cx))),
+            )
+            .child(
+                action("Find in Files")
+                    .on_click(cx.listener(|s, _, w, cx| s.show_picker(Mode::Text, w, cx))),
+            )
             .child(action("Open project").on_click(cx.listener(|s, _, _, cx| s.choose(cx))))
             .child(action("+ File").on_click(cx.listener(|s, _, w, cx| s.new_file(w, cx))))
             .child(action("Save").on_click(cx.listener(|s, _, _, cx| s.save(cx))));
@@ -546,6 +695,9 @@ impl Render for Studio {
                 )
             });
         let mut body = div().flex_1().min_w_0().flex().flex_col().child(tabs);
+        if let Some(p) = &self.picker {
+            body = body.child(p.render(cx));
+        }
         if self.confirm {
             body = body.child(
                 div()
@@ -641,6 +793,15 @@ impl Render for Studio {
         }
         div()
             .track_focus(&self.root_focus)
+            // GPUI handles its macOS Replace shortcut before raw key events.
+            .when(cfg!(target_os = "macos"), |d| {
+                d.capture_action(cx.listener(
+                    |s, _: &gpui_kit::component::input::Replace, w, cx| {
+                        cx.stop_propagation();
+                        s.show_picker(Mode::Text, w, cx);
+                    },
+                ))
+            })
             .capture_key_down(cx.listener(Self::key))
             .size_full()
             .flex()
@@ -649,7 +810,14 @@ impl Render for Studio {
             .bg(rgb(BG))
             .text_color(rgb(INK))
             .child(bar)
-            .child(div().flex_1().min_h_0().flex().child(sidebar).child(body))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .when(self.show_project, |d| d.child(sidebar))
+                    .child(body),
+            )
             .child(
                 div()
                     .flex()
@@ -659,6 +827,10 @@ impl Render for Studio {
                     .bg(rgb(PANEL))
                     .px_2()
                     .gap_3()
+                    .child(
+                        action("Project").on_click(cx.listener(|s, _, _, cx| s.toggle_project(cx))),
+                    )
+                    .child(action("Git").on_click(cx.listener(|s, _, _, cx| s.toggle_git(cx))))
                     .child(
                         action("Terminal  ⌥F12")
                             .on_click(cx.listener(|s, _, w, cx| s.terminal(w, cx))),
@@ -678,7 +850,7 @@ impl Render for Studio {
             )
     }
 }
-fn launch(project: Project, cx: &mut App) {
+fn launch(project: Project, initial: Option<(PathBuf, Instant)>, cx: &mut App) {
     let now = Instant::now();
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
@@ -689,15 +861,24 @@ fn launch(project: Project, cx: &mut App) {
         ..Default::default()
     };
     gpui_kit::open_window(options, cx, move |w, cx| {
-        w.set_window_title(&format!("{} — Strand", project.0.display()));
+        w.set_window_title(&format!("{} — Strand", name(&project.0)));
         let view = cx.new(|cx| Studio::new(project, w, cx));
+        if let Some((path, start)) = initial {
+            view.update(cx, |s, cx| {
+                s.launch_start = Some(start);
+                s.open(path, w, cx)
+            });
+        }
         eprintln!("strand: window model ready in {:?}", now.elapsed());
         view
     })
     .detach_and_log_err(cx);
 }
 fn main() {
-    let p = std::env::args_os().nth(1).unwrap_or_else(|| ".".into());
+    let start = Instant::now();
+    let mut args = std::env::args_os().skip(1);
+    let p = args.next().unwrap_or_else(|| ".".into());
+    let initial = args.next().map(|p| (PathBuf::from(p), start));
     let project = Project::open(p).unwrap_or_else(|e| {
         eprintln!("strand: {e}");
         std::process::exit(1)
@@ -714,7 +895,7 @@ fn main() {
                 }
             })
             .detach();
-            launch(project, cx)
+            launch(project, initial, cx)
         });
 }
 

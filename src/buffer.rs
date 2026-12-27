@@ -75,6 +75,14 @@ impl Buffer {
         self.dirty
     }
 
+    /// Input notifications can arrive after a save captured the same edit.
+    /// Keep the generation for proposal checks even when the bytes match.
+    pub fn reconcile(&mut self, live: &str) {
+        if !self.saving() {
+            self.dirty = self.file.saved != live;
+        }
+    }
+
     pub fn saving(&self) -> bool {
         self.pending.is_some()
     }

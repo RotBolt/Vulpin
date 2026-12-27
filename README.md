@@ -6,13 +6,15 @@ See the [product specification](SPEC.md), [engineering instructions](AGENTS.md),
 
 ## macOS
 
-With stable Rust (tested with 1.101.0 on Linux) and full Xcode installed, open Terminal at the extracted project root and run:
+Install Rust through rustup and use full Xcode. Strand pins Rust 1.101.0 in this checkout. Rust 1.92 cannot compile the locked GPUI dependencies. From the project root run:
 
     bash scripts/mac-check.sh
 
 This runs the test suite, builds an optimized executable and assembles a local ad-hoc signed target/Strand.app. It opens a sample Kotlin practice folder. The first build downloads the pinned dependencies and may take several minutes. If Xcode reports missing Metal tools, install its Metal Toolchain component. For a development build against your own folder:
 
     cargo run --locked -- /absolute/path/to/project
+
+Append a project-relative path to open a file on launch, for example `cargo run --locked -- examples/learning src/Partition.kt`.
 
 Use a disposable project for initial verification. There is no installer, signing identity or notarization. The included GitHub Actions workflow runs only when installed in a GitHub repository. No repository is required for local builds.
 
@@ -22,6 +24,19 @@ Use a disposable project for initial verification. There is no installer, signin
 2. Edit and switch tabs. A dot marks a modified tab. Cmd+S saves it. Cmd+W asks before discarding edits. Cmd+N creates a new file inside the project. Cmd+O opens another folder in a separate window. Refresh rescans expanded folders. On Linux use Ctrl instead of Cmd.
 3. Open Terminal with Option+F12 or the bottom control. Type pwd and git status in a Git project. The shell starts in the project directory. Hide and reopen the terminal to keep the session. Use Shift+Page Up/Down for history. Closing a window ends its shell.
 4. Edit the same file outside Strand, then try to save a different change inside Strand. The status bar should report the conflict. Copy out any wanted edits before discarding and reopening.
+
+## Keyboard navigation
+
+| macOS | Action |
+| --- | --- |
+| Cmd+Shift+O or Cmd+P | Find a file by name, path or letters in order |
+| Cmd+Shift+F | Search the project for case-sensitive literal text, including unsaved editor contents |
+| Up / Down, Return, Escape | Choose a result, open it or dismiss the picker |
+| Cmd+F / Cmd+R | Find / replace within the current editor |
+| Cmd+Shift+[ / Cmd+Shift+] | Previous / next tab |
+| Cmd+1 / Cmd+9 | Toggle the Project / Git sidebar |
+
+Search displays up to 100 results. Use a narrower query to refine matches. Search skips generated directories using the same rules as the explorer. The Git panel runs on demand at the root of a Git checkout or linked worktree. Refresh to check the index and disk again. It shows up to 200 paths with Git's two status columns. Unsaved edits appear on tabs and enter Git status only after saving.
 
 ## Verification
 
