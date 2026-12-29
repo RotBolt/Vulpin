@@ -25,6 +25,7 @@ const ROW_HEIGHT: Pixels = px(26.);
 
 impl Studio {
     pub(super) fn show_picker(&mut self, mode: Mode, w: &mut Window, cx: &mut Context<Self>) {
+        self.palette = None;
         self.open_request += 1;
         self.confirm = false;
         let input = cx.new(|cx| {

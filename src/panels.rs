@@ -19,6 +19,7 @@ pub(super) enum Panel {
     Project,
     Git,
     Terminal,
+    Split,
 }
 
 impl Render for Panel {
@@ -32,6 +33,7 @@ impl Panel {
         let (id, axis, edge) = match self {
             Self::Project | Self::Git => ("sidebar-edge", Axis::Horizontal, HandleEdge::Trailing),
             Self::Terminal => ("terminal-edge", Axis::Vertical, HandleEdge::Leading),
+            Self::Split => ("split-edge", Axis::Horizontal, HandleEdge::Trailing),
         };
         resize_handle(id, axis)
             .inside(edge)
@@ -56,6 +58,7 @@ pub(super) struct Panels {
     project: Pixels,
     git: Pixels,
     terminal: Pixels,
+    split: Pixels,
 }
 
 impl Default for Panels {
@@ -65,6 +68,7 @@ impl Default for Panels {
             project: px(238.),
             git: px(306.),
             terminal: px(228.),
+            split: px(0.),
         }
     }
 }
@@ -75,6 +79,7 @@ impl Panels {
             Panel::Project => self.project,
             Panel::Git => self.git,
             Panel::Terminal => self.terminal,
+            Panel::Split => self.split,
         }
     }
 
@@ -83,6 +88,7 @@ impl Panels {
             Panel::Project => self.project = value,
             Panel::Git => self.git = value,
             Panel::Terminal => self.terminal = value,
+            Panel::Split => self.split = value,
         }
     }
 
@@ -90,6 +96,15 @@ impl Panels {
     // rendered size, so restoring a window also restores the user's layout.
     fn bounded(panel: Panel, value: Pixels, viewport: Size<Pixels>) -> Pixels {
         let (min, max) = match panel {
+            Panel::Split => {
+                let half = viewport.width * 0.5;
+                let min = px(200.).min(half);
+                return if value == px(0.) {
+                    half
+                } else {
+                    value.max(min).min(viewport.width - min)
+                };
+            }
             Panel::Project => (px(156.), viewport.width - px(320.)),
             Panel::Git => (px(224.), viewport.width - px(320.)),
             Panel::Terminal => (px(100.), viewport.height - STATUS_HEIGHT - px(210.)),
@@ -147,8 +162,24 @@ impl Studio {
         w: &Window,
         cx: &mut Context<Self>,
     ) {
-        let view = w.viewport_size();
+        let mut view = w.viewport_size();
         let size = match panel {
+            Panel::Split => {
+                let sidebar = if self.show_project {
+                    self.panels.extent(
+                        if self.changes.visible {
+                            Panel::Git
+                        } else {
+                            Panel::Project
+                        },
+                        view,
+                    )
+                } else {
+                    px(0.)
+                };
+                view.width -= sidebar;
+                pointer.x - sidebar
+            }
             Panel::Project | Panel::Git => pointer.x,
             Panel::Terminal => view.height - STATUS_HEIGHT - pointer.y,
         };
@@ -177,6 +208,12 @@ fn smaller_windows_preserve_preferences_and_editor_space() {
     use gpui_kit::size;
     let panels = Panels::default();
     let small = size(px(530.), px(400.));
+    assert_eq!(panels.extent(Panel::Split, small), px(265.));
+    assert_eq!(Panels::bounded(Panel::Split, px(700.), small), px(330.));
+    assert_eq!(
+        Panels::bounded(Panel::Split, px(210.), size(px(320.), px(500.))),
+        px(160.)
+    );
     assert_eq!(panels.extent(Panel::Git, small), px(210.));
     assert_eq!(panels.extent(Panel::Terminal, small), px(158.));
     assert_eq!(

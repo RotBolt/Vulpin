@@ -100,6 +100,7 @@ impl Studio {
         }
         self.open_request += 1;
         self.picker = None;
+        self.palette = None;
         self.confirm = false;
         self.root_focus.focus(w, cx);
         let input = cx.new(|cx| {
@@ -241,6 +242,12 @@ impl Studio {
             .tabs
             .get(self.active)
             .map(|t| t.buffer.path().to_owned());
+        let split = self.split.take().and_then(|s| {
+            Some((
+                s.right_active,
+                self.tabs.get(s.other?)?.buffer.path().to_owned(),
+            ))
+        });
         let old = std::mem::take(&mut self.tabs);
         let mut files = files.into_iter();
         for tab in old {
@@ -264,6 +271,15 @@ impl Studio {
             .iter()
             .position(|t| Some(t.buffer.path()) == selected.as_deref())
             .unwrap_or(0);
+        if let Some((right_active, path)) = split
+            && let Some(other) = self.tabs.iter().position(|t| t.buffer.path() == path)
+            && other != self.active
+        {
+            self.split = Some(split::Split {
+                other: Some(other),
+                right_active,
+            });
+        }
     }
 }
 
@@ -669,6 +685,8 @@ mod tests {
             git(&["config", key, val]);
         }
         fs::write(root.join("Memo.kt"), "val n = 1").unwrap();
+        fs::write(root.join("Other.kt"), "val untouched = true").unwrap();
+        git(&["add", "Other.kt"]);
         git(&["add", "Memo.kt"]);
         git(&["commit", "-m", "base"]);
         git(&["branch", "topic"]);
@@ -714,6 +732,21 @@ mod tests {
             git(&["log", "-1", "--format=%s"]).trim(),
             "Update Kotlin value"
         );
+        cx.update_window(h.into(), |_, w, cx| {
+            w.click("Project", cx);
+            w.click(("row", 1usize), cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        let other = cx
+            .update_window(h.into(), |_, w, cx| {
+                w.click(("tab", 0usize), cx);
+                w.click("Split", cx);
+                w.click("Git", cx);
+                v.read(cx).tabs[1].state.entity_id()
+            })
+            .unwrap();
+        cx.run_until_parked();
         cx.update_window(h.into(), |_, w, cx| w.click("Branches", cx))
             .unwrap();
         cx.run_until_parked();
@@ -722,6 +755,8 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(git(&["branch", "--show-current"]).trim(), "topic");
         cx.update_window(h.into(), |_, w, cx| {
+            assert_eq!(v.read(cx).tabs[1].state.entity_id(), other);
+            assert_eq!(v.read(cx).split.as_ref().unwrap().other, Some(1));
             let editor = v.read(cx).tabs[0].state.clone();
             assert_eq!(editor.read(cx).value(), "val n = 1");
             w.click(("input", editor.entity_id()), cx);

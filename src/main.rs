@@ -1,8 +1,10 @@
 mod changes;
 mod diff;
 mod inspect;
+mod palette;
 mod panels;
 mod repository;
+mod split;
 use panels::{Panel, Panels};
 mod picker;
 use changes::Changes;
@@ -40,6 +42,7 @@ struct Tab {
     buffer: Buffer,
     state: Entity<EditorState>,
     _sub: Subscription,
+    _focus: Subscription,
 }
 struct Studio {
     project: Project,
@@ -54,6 +57,8 @@ struct Studio {
     visible: bool,
     confirm: bool,
     picker: Option<Picker>,
+    palette: Option<palette::Palette>,
+    split: Option<split::Split>,
     inspection: Option<inspect::Inspection>,
     reading_patch: bool,
     open_request: u64,
@@ -85,6 +90,8 @@ impl Studio {
             visible: false,
             confirm: false,
             picker: None,
+            palette: None,
+            split: None,
             inspection: None,
             reading_patch: false,
             open_request: 0,
@@ -104,11 +111,12 @@ impl Studio {
         self.status =
             if self.changes.updating_index || self.repository.as_ref().is_some_and(|r| r.busy) {
                 "Wait for the Git operation to finish".into()
-            } else if self
-                .tabs
-                .iter()
-                .any(|t| t.buffer.dirty() || t.buffer.saving())
-            {
+            } else if self.tabs.iter().any(|t| {
+                t.buffer.dirty()
+                    || t.buffer
+                        .saved_text()
+                        .is_none_or(|saved| t.state.read(cx).text() != saved)
+            }) {
                 "Save or close modified tabs before quitting".into()
             } else {
                 return true;
@@ -153,7 +161,9 @@ impl Studio {
     fn select(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
         self.open_request += 1;
         self.picker = None;
+        self.palette = None;
         self.confirm = false;
+        self.select_pane(i);
         self.active = i;
         if let Some(tab) = self.tabs.get(i) {
             tab.state.update(cx, |e, cx| e.focus(w, cx));
@@ -260,10 +270,21 @@ impl Studio {
                 }
             }
         });
+        let id = state.entity_id();
+        let focus = cx.on_focus(&state.read(cx).focus_handle(cx), w, move |s, w, cx| {
+            if let Some(i) = s.tabs.iter().position(|t| t.state.entity_id() == id)
+                && i != s.active
+                && s.split.is_some()
+                && s.tabs[i].state.read(cx).focus_handle(cx).is_focused(w)
+            {
+                s.select(i, w, cx);
+            }
+        });
         self.tabs.push(Tab {
             buffer: Buffer::new(file),
             state,
             _sub: sub,
+            _focus: focus,
         });
         self.select(self.tabs.len() - 1, w, cx)
     }
@@ -324,13 +345,27 @@ impl Studio {
         if t.buffer.saving() {
             return;
         }
-        if t.buffer.dirty() && !discard {
+        if !discard
+            && (t.buffer.dirty()
+                || t.buffer
+                    .saved_text()
+                    .is_none_or(|text| t.state.read(cx).text() != text))
+        {
             self.confirm = true;
             cx.notify();
             return;
         }
+        let next = self
+            .split
+            .take()
+            .and_then(|s| s.other)
+            .map(|i| if i > self.active { i - 1 } else { i });
         self.tabs.remove(self.active);
-        self.select(self.active.min(self.tabs.len().saturating_sub(1)), w, cx)
+        self.select(
+            next.unwrap_or(self.active.min(self.tabs.len().saturating_sub(1))),
+            w,
+            cx,
+        )
     }
     fn new_file(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let project = self.project.clone();
@@ -393,6 +428,7 @@ impl Studio {
         .detach()
     }
     fn terminal(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.palette = None;
         self.picker = None;
         self.open_request += 1;
         if self.visible {
@@ -466,6 +502,10 @@ impl Studio {
                 eprintln!("strand: input_frame_us={}", start.elapsed().as_micros())
             });
         }
+        if self.palette.is_some() && self.palette_key(k, w, cx) {
+            cx.stop_propagation();
+            return;
+        }
         if self.picker.is_some() && self.picker_key(k, w, cx) {
             cx.stop_propagation();
             return;
@@ -516,9 +556,11 @@ impl Studio {
                 "left" | "right" if m.alt && self.show_project => self.step_panel(&k.key, w, cx),
                 "up" | "down" if m.alt && self.visible => self.step_panel(&k.key, w, cx),
                 "o" if m.shift => self.show_picker(Mode::Files, w, cx),
+                "p" if m.shift => self.show_palette(w, cx),
+                "\\" => self.toggle_split(w, cx),
                 "p" => self.show_picker(Mode::Files, w, cx),
                 "f" if m.shift => self.show_picker(Mode::Text, w, cx),
-                "r" if self.picker.is_none() => {
+                "r" if self.picker.is_none() && self.palette.is_none() => {
                     if let Some(tab) = self.tabs.get(self.active) {
                         tab.state.update(cx, |e, cx| e.open_search(true, cx));
                     }
@@ -687,6 +729,7 @@ impl Render for Studio {
             .child(div().text_color(rgb(DIM)).child("/"))
             .child(div().min_w_0().truncate().child(name(&self.project.0)))
             .child(div().flex_1())
+            .child(action("Commands").on_click(cx.listener(|s, _, w, cx| s.show_palette(w, cx))))
             .child(
                 action("Go to File")
                     .on_click(cx.listener(|s, _, w, cx| s.show_picker(Mode::Files, w, cx))),
@@ -740,12 +783,22 @@ impl Render for Studio {
                             .on_click(cx.listener(|s, _, w, cx| s.file_history(w, cx))),
                     )
                     .child(
+                        action(if self.split.is_some() {
+                            "Unsplit"
+                        } else {
+                            "Split"
+                        })
+                        .on_click(cx.listener(|s, _, w, cx| s.toggle_split(w, cx))),
+                    )
+                    .child(
                         action("Close ×")
                             .on_click(cx.listener(|s, _, w, cx| s.close(false, w, cx))),
                     )
             });
         let mut body = div().flex_1().min_w_0().flex().flex_col().child(tabs);
-        if let Some(p) = &self.picker {
+        if let Some(p) = &self.palette {
+            body = body.child(p.render(cx));
+        } else if let Some(p) = &self.picker {
             body = body.child(p.render(cx));
         }
         if self.confirm {
@@ -768,14 +821,8 @@ impl Render for Studio {
                     }))),
             )
         }
-        body = body.child(if let Some(t) = current {
-            div()
-                .flex_1()
-                .min_h_0()
-                .overflow_hidden()
-                .font_family(panels::MONO)
-                .text_size(px(14.))
-                .child(Editor::new(&t.state).h(relative(1.)).bordered(false))
+        body = body.child(if current.is_some() {
+            self.editors(viewport, width, cx)
         } else {
             div()
                 .flex_1()
@@ -1140,13 +1187,29 @@ mod workflow {
             w.click(("input", editor.entity_id()), cx);
             w.input("val strand = 42", cx);
             assert_eq!(editor.read(cx).value(), "val strand = 42");
+            w.click("Split", cx);
+            assert!(v.read(cx).picker.is_some());
+            w.press("escape", cx);
             w.click(("row", 1usize), cx);
         })
         .unwrap();
         cx.run_until_parked();
         cx.update_window(h.into(), |_, w, cx| {
             assert_eq!(v.read(cx).active, 1);
+            assert_eq!(v.read(cx).split.as_ref().unwrap().other, Some(0));
+            let first = v.read(cx).tabs[0].state.entity_id();
+            let second = v.read(cx).tabs[1].state.entity_id();
+            w.click(("input", first), cx);
+            assert_eq!(v.read(cx).active, 0);
+            w.click(("input", second), cx);
+            assert_eq!(v.read(cx).active, 1);
+            w.input("second", cx);
+            w.click("Unsplit", cx);
+            assert!(v.read(cx).split.is_none());
+            w.click("Split", cx);
             w.click(("tab", 0usize), cx);
+            assert_eq!(v.read(cx).tabs[1].state.read(cx).value(), "second");
+            assert_eq!(v.read(cx).tabs[0].state.entity_id(), first);
             w.click("Close ×", cx);
             assert!(v.read(cx).confirm);
             assert_eq!(v.read(cx).tabs.len(), 2);
@@ -1188,6 +1251,12 @@ mod workflow {
         .unwrap();
         cx.run_until_parked();
         assert!(weak.upgrade().is_none(), "closed tab still owns its editor");
+        cx.update(|cx| {
+            let studio = v.read(cx);
+            assert!(studio.split.is_none());
+            assert_eq!(studio.tabs[studio.active].state.read(cx).value(), "second");
+            assert!(studio.tabs[studio.active].buffer.dirty());
+        });
         std::fs::remove_dir_all(root).unwrap();
     }
 }
