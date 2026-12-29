@@ -299,6 +299,8 @@ fn copy_index(dir: &Path) -> io::Result<TemporaryIndex> {
 
 pub mod branches;
 pub mod commits;
+pub mod comparison;
+pub mod history;
 mod hunks;
 pub mod trees;
 pub use hunks::{Hunk, apply_hunk, hunks};
