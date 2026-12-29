@@ -103,11 +103,8 @@ impl Changes {
             );
         }
         div()
-            .w(px(278.))
             .flex_shrink_0()
             .bg(rgb(PANEL))
-            .border_r_1()
-            .border_color(rgb(EDGE))
             .flex()
             .flex_col()
             .child(

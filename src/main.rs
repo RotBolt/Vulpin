@@ -1,4 +1,6 @@
 mod changes;
+mod panels;
+use panels::{Panel, Panels};
 mod picker;
 use changes::Changes;
 mod terminal;
@@ -52,6 +54,7 @@ struct Studio {
     open_request: u64,
     show_project: bool,
     changes: Changes,
+    panels: Panels,
     profile: bool,
     launch_start: Option<Instant>,
 }
@@ -86,6 +89,7 @@ impl Studio {
             open_request: 0,
             show_project: true,
             changes: Changes::default(),
+            panels: Panels::default(),
             profile: std::env::var_os("STRAND_PROFILE").is_some(),
             launch_start: None,
         };
@@ -483,6 +487,8 @@ impl Studio {
             self.terminal(w, cx)
         } else if command {
             match k.key.as_str() {
+                "left" | "right" if m.alt && self.show_project => self.step_panel(&k.key, w, cx),
+                "up" | "down" if m.alt && self.visible => self.step_panel(&k.key, w, cx),
                 "o" if m.shift => self.show_picker(Mode::Files, w, cx),
                 "p" => self.show_picker(Mode::Files, w, cx),
                 "f" if m.shift => self.show_picker(Mode::Text, w, cx),
@@ -538,18 +544,26 @@ fn action(label: &'static str) -> impl StatefulInteractiveElement + IntoElement 
         .child(label)
 }
 impl Render for Studio {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let viewport = w.viewport_size();
+        let panel = if self.changes.visible {
+            Panel::Git
+        } else {
+            Panel::Project
+        };
+        let width = if self.show_project {
+            self.panels.extent(panel, viewport)
+        } else {
+            px(0.)
+        };
         let mut rows = vec![];
         if self.show_project && !self.changes.visible {
             self.rows(Path::new(""), &mut rows);
         }
         let current = self.tabs.get(self.active);
         let sidebar = div()
-            .w(px(238.))
             .flex_shrink_0()
             .bg(rgb(PANEL))
-            .border_r_1()
-            .border_color(rgb(EDGE))
             .flex()
             .flex_col()
             .child(
@@ -624,6 +638,11 @@ impl Render for Studio {
         } else {
             sidebar
         };
+        let sidebar = sidebar
+            .relative()
+            .w(width)
+            .overflow_hidden()
+            .child(panel.handle(cx));
         let bar = div()
             .h(px(44.))
             .flex_shrink_0()
@@ -723,11 +742,7 @@ impl Render for Studio {
                 .flex_1()
                 .min_h_0()
                 .overflow_hidden()
-                .font_family(if cfg!(target_os = "macos") {
-                    "Menlo"
-                } else {
-                    "DejaVu Sans Mono"
-                })
+                .font_family(panels::MONO)
                 .text_size(px(14.))
                 .child(Editor::new(&t.state).h(relative(1.)).bordered(false))
         } else {
@@ -747,11 +762,15 @@ impl Render for Studio {
                 .child(action("Open folder…").on_click(cx.listener(|s, _, _, cx| s.choose(cx))))
         });
         if self.visible
-            && let Some(t) = &self.shell
+            && let Some(t) = &mut self.shell
         {
+            let height = self.panels.extent(Panel::Terminal, viewport);
+            let (rows, cols) = panels::grid(viewport.width - width, height, cx);
+            t.resize(rows, cols);
             let screen = t.vt.screen();
+            let (rows, cols) = screen.size();
             let (row, col) = screen.cursor_position();
-            let mut lines = screen.rows(0, 96).collect::<Vec<_>>();
+            let mut lines = screen.rows(0, cols).collect::<Vec<_>>();
             if screen.scrollback() == 0 && !screen.hide_cursor() && !t.ended {
                 let l = &mut lines[row as usize];
                 while l.chars().count() < (col as usize) {
@@ -762,33 +781,31 @@ impl Render for Studio {
             }
             body = body.child(
                 div()
-                    .id("shell")
+                    .id("terminal-panel")
+                    .relative()
                     .track_focus(&self.term_focus)
                     .bg(rgb(0x15171c))
-                    .border_t_1()
-                    .border_color(rgb(EDGE))
                     .flex_shrink_0()
-                    .h(px(228.))
-                    .overflow_x_scroll()
-                    .px_3()
+                    .h(height)
+                    .overflow_hidden()
                     .on_click(cx.listener(|s, _, w, cx| s.term_focus.focus(w, cx)))
-                    .child(div().text_color(rgb(BLUE)).py_1().child(if t.ended {
-                        "Shell exited · toggle Terminal to restart"
+                    .child(div().text_color(rgb(BLUE)).px_3().h(px(32.)).line_height(px(32.)).truncate().child(if t.ended {
+                        "Shell exited · toggle Terminal to restart".to_string()
                     } else {
-                        "Terminal    ·    Shift + Page Up / Down for history"
+                        format!("Terminal    {cols} × {rows}    ·    Shift + Page Up / Down for history")
                     }))
                     .child(
                         div()
-                            .font_family(if cfg!(target_os = "macos") {
-                                "Menlo"
-                            } else {
-                                "DejaVu Sans Mono"
-                            })
-                            .text_size(px(13.))
-                            .line_height(px(17.))
+                            .id("shell")
+                            .overflow_x_scroll()
+                            .px_3()
+                            .font_family(panels::MONO)
+                            .text_size(panels::FONT)
+                            .line_height(panels::LINE)
                             .whitespace_nowrap()
-                            .children(lines.into_iter().map(|l| div().h(px(17.)).child(l))),
-                    ),
+                            .children(lines.into_iter().map(|l| div().h(panels::LINE).child(l))),
+                    )
+                    .child(Panel::Terminal.handle(cx)),
             );
         }
         div()
@@ -803,6 +820,7 @@ impl Render for Studio {
                 ))
             })
             .capture_key_down(cx.listener(Self::key))
+            .on_drag_move(cx.listener(Self::drag_panel))
             .size_full()
             .flex()
             .flex_col()
@@ -821,7 +839,7 @@ impl Render for Studio {
             .child(
                 div()
                     .flex()
-                    .h(px(32.))
+                    .h(panels::STATUS_HEIGHT)
                     .flex_shrink_0()
                     .items_center()
                     .bg(rgb(PANEL))
