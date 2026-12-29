@@ -975,6 +975,14 @@ mod workflow {
             );
             assert!(!tab.buffer.dirty());
         });
+        let weak = cx.update(|cx| v.read(cx).tabs[0].state.downgrade());
+        cx.update_window(h.into(), |_, w, cx| {
+            w.click("Close ×", cx);
+            w.render_frame(cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        assert!(weak.upgrade().is_none(), "closed tab still owns its editor");
         std::fs::remove_dir_all(root).unwrap();
     }
 }

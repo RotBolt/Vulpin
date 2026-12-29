@@ -61,6 +61,21 @@ Large.kt took 1.600 ms to mount and request focus. Highlighting and painting con
 
 Proposed regression checks on this machine are a 140 MiB median tree RSS ceiling and 2% median CPU after settling on the visible sample, and 550 ms median from main to editor on the registered launch workload. These rounded thresholds allow headroom over the small samples. Repeat under consistent visibility before enforcing in CI.
 
+## Repeated editor closes · 2026-12-29
+
+On the same Mac, start separate signed release processes from the code at `97f3f04` with Partition.kt visible. Keep one window, no shell and no Git panel. Use Computer Use with accessibility active to open Large.kt in Project and press Cmd+W four times, returning to Partition.kt each time. Repeat in a fresh process with the identical 948,908 bytes named Large.txt. The fixture starts with `package practice` and a blank line, followed by 24,000 lines of `fun score00000(n: Int): Int = n + 0`, incrementing both numbers from 0 to 23999, padding the name to five digits and using LF.
+
+Sample `ps -p PID -o rss=`, `pgrep -P PID` and `vmmap -summary PID` in sequence with a one-second sleep between passes. There were no children. Read allocated bytes from the final malloc zone TOTAL. These are individual observations in MiB, with asynchronous sampling and different settling times.
+
+| File | Initial RSS | Live allocations before | Live while open, cycles 1–4 | Live after each close | RSS after close 4 | Physical footprint after close 4 |
+| --- | ---: | ---: | --- | --- | ---: | ---: |
+| Kotlin | 117.7 | 13.0 | 138.6 / 138.8 / 150.3 / 149.9 | 24.9 / 24.9 / 36.0 / 36.0 | 302.3 | 140.8 |
+| Plain text | 116.8 | 12.9 | 66.5 / 66.7 / 76.3 / 76.3 | 24.7 / 24.7 / 35.7 / 35.7 | 226.3 | 141.5 |
+
+At the end of the longer Kotlin sampling run RSS fell to 276.2 MiB and footprint to 104.8 MiB. Empty MALLOC_SMALL regions still accounted for 77.5 MiB of resident pages. Kotlin costs more while open, but both cases retained about 23 MiB of extra live allocations.
+
+In a separate Kotlin run launched with `open -n --env MallocStackLogging=1`, `heap -s PID` attributed the two largest retained blocks to AccessKit consumer hash tables keyed by NodeId with NodeState values. They totaled 11,632,640 bytes after one close and 23,232,512 bytes after seven. This is consistent with retained table capacity. It does not prove whether entries survive or predict the long-run bound. A GPUI regression test checks that the closed editor's weak reference expires after repaint. Keep accessibility enabled. Next compare longer runs with and without an accessibility client and inspect table capacity under upstream AccessKit updates.
+
 ## Remaining measurements
 
 | Workload | Measure |
