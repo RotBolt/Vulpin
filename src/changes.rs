@@ -5,7 +5,8 @@ use strand::git;
 pub(super) struct Changes {
     pub visible: bool,
     pub updating_index: bool,
-    loading: bool,
+    pub loading: bool,
+    branch: Option<String>,
     refresh_pending: bool,
     label: String,
     files: Vec<git::Change>,
@@ -116,6 +117,7 @@ impl Studio {
         }
         .into();
         self.changes.files.clear();
+        self.changes.branch = None;
         self.changes.review = None;
         cx.notify();
         let root = self.project.0.clone();
@@ -156,6 +158,7 @@ impl Studio {
                 }
                 changes.label = match status {
                     Ok(Some(status)) => {
+                        changes.branch = Some(status.branch.clone());
                         changes.files = status.changes;
                         if changes.files.is_empty() {
                             format!("{}  ·  Clean working tree", status.branch)
@@ -406,12 +409,28 @@ impl Changes {
                     .child(self.label.clone()),
             )
             .child(entries)
-            .child(
-                div()
-                    .px_3()
-                    .py_2()
-                    .text_color(rgb(DIM))
-                    .child("Stage uses saved files"),
-            )
+            .when(self.branch.is_some(), |d| {
+                d.child(
+                    div()
+                        .px_2()
+                        .py_2()
+                        .border_t_1()
+                        .border_color(rgb(EDGE))
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            action("Branches").on_click(
+                                cx.listener(|s, _, w, cx| s.open_repository(false, w, cx)),
+                            ),
+                        )
+                        .child(
+                            action("Review commit").on_click(
+                                cx.listener(|s, _, w, cx| s.open_repository(true, w, cx)),
+                            ),
+                        ),
+                )
+            })
     }
 }

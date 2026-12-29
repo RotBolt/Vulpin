@@ -1,5 +1,6 @@
 mod changes;
 mod panels;
+mod repository;
 use panels::{Panel, Panels};
 mod picker;
 use changes::Changes;
@@ -54,12 +55,15 @@ struct Studio {
     open_request: u64,
     show_project: bool,
     changes: Changes,
+    repository: Option<repository::Screen>,
+    scan_generation: u64,
     panels: Panels,
     profile: bool,
     launch_start: Option<Instant>,
 }
 impl Studio {
     fn new(project: Project, w: &mut Window, cx: &mut Context<Self>) -> Self {
+        repository::register(&project.0, cx);
         let me = cx.weak_entity();
         w.on_window_should_close(cx, move |_, cx| {
             me.update(cx, |s, cx| s.can_close(cx)).unwrap_or(true)
@@ -80,6 +84,8 @@ impl Studio {
             open_request: 0,
             show_project: true,
             changes: Changes::default(),
+            repository: None,
+            scan_generation: 0,
             panels: Panels::default(),
             profile: std::env::var_os("STRAND_PROFILE").is_some(),
             launch_start: None,
@@ -89,21 +95,23 @@ impl Studio {
         s
     }
     fn can_close(&mut self, cx: &mut Context<Self>) -> bool {
-        self.status = if self.changes.updating_index {
-            "Wait for the Git index update to finish".into()
-        } else if self
-            .tabs
-            .iter()
-            .any(|t| t.buffer.dirty() || t.buffer.saving())
-        {
-            "Save or close modified tabs before quitting".into()
-        } else {
-            return true;
-        };
+        self.status =
+            if self.changes.updating_index || self.repository.as_ref().is_some_and(|r| r.busy) {
+                "Wait for the Git operation to finish".into()
+            } else if self
+                .tabs
+                .iter()
+                .any(|t| t.buffer.dirty() || t.buffer.saving())
+            {
+                "Save or close modified tabs before quitting".into()
+            } else {
+                return true;
+            };
         cx.notify();
         false
     }
     fn scan(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let generation = self.scan_generation;
         let p = self.project.clone();
         let key = path.clone();
         let task = cx
@@ -112,6 +120,9 @@ impl Studio {
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |s, cx| {
+                if s.scan_generation != generation {
+                    return;
+                }
                 match result {
                     Ok(v) => {
                         s.folders.insert(key, v);
@@ -547,6 +558,9 @@ fn action(label: &'static str) -> impl StatefulInteractiveElement + IntoElement 
 }
 impl Render for Studio {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(screen) = &self.repository {
+            return screen.render(self, cx);
+        }
         let viewport = w.viewport_size();
         let panel = if self.changes.visible {
             Panel::Git
