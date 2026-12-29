@@ -4,9 +4,12 @@ use strand::git;
 #[derive(Default)]
 pub(super) struct Changes {
     pub visible: bool,
+    pub updating_index: bool,
     loading: bool,
+    refresh_pending: bool,
     label: String,
     files: Vec<git::Change>,
+    review: Option<(usize, Vec<git::Hunk>)>,
 }
 
 impl Studio {
@@ -27,25 +30,138 @@ impl Studio {
 
     pub(super) fn refresh_changes(&mut self, cx: &mut Context<Self>) {
         if self.changes.loading {
+            self.changes.refresh_pending = true;
+        } else {
+            self.check_git(None, cx);
+        }
+    }
+
+    fn review_hunks(&mut self, i: usize, cx: &mut Context<Self>) {
+        if self.changes.loading {
             return;
         }
-        self.changes.loading = true;
-        self.changes.label = "Checking Git…".into();
-        self.changes.files.clear();
-        cx.notify();
+        if self.changes.review.take().is_some_and(|(row, _)| row == i) {
+            cx.notify();
+            return;
+        }
+        let Some(change) = self.changes.files.get(i).cloned() else {
+            return;
+        };
         let root = self.project.0.clone();
+        self.changes.loading = true;
+        self.status = "Reading saved changes…".into();
+        cx.notify();
         let task = cx
             .background_executor()
-            .spawn(async move { git::status(&root) });
+            .spawn(async move { git::hunks(&root, &change) });
         cx.spawn(async move |me, cx| {
-            let status = task.await;
+            let result = task.await;
             let _ = me.update(cx, |s, cx| {
+                s.changes.loading = false;
+                if std::mem::take(&mut s.changes.refresh_pending) {
+                    s.status = "Review closed after refresh".into();
+                    s.refresh_changes(cx);
+                    return;
+                }
+                match result {
+                    Ok(hunks) => {
+                        s.status = format!("Reviewing {}", s.changes.files[i].path.display());
+                        s.changes.review = Some((i, hunks));
+                    }
+                    Err(e) => s.status = e.to_string(),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn change_index(
+        &mut self,
+        selected: &git::Change,
+        hunk: Option<git::Hunk>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.changes.loading || !self.changes.files.contains(selected) {
+            return;
+        }
+        if self.tabs.iter().any(|tab| {
+            let path = tab.buffer.path();
+            (path == selected.path || Some(path) == selected.original_path.as_deref())
+                // A click can arrive before the editor's change notification.
+                && (tab.buffer.dirty() || tab.buffer.saved_text()
+                    .is_none_or(|saved| tab.state.read(cx).text() != saved))
+        }) {
+            self.status = format!(
+                "Save edits to {} before changing the index",
+                selected.path.display()
+            );
+            cx.notify();
+            return;
+        }
+        self.check_git(Some((selected.clone(), hunk)), cx);
+    }
+
+    fn check_git(
+        &mut self,
+        selected: Option<(git::Change, Option<git::Hunk>)>,
+        cx: &mut Context<Self>,
+    ) {
+        self.changes.loading = true;
+        self.changes.updating_index = selected.is_some();
+        self.changes.label = if selected.is_some() {
+            "Updating index…"
+        } else {
+            "Checking Git…"
+        }
+        .into();
+        self.changes.files.clear();
+        self.changes.review = None;
+        cx.notify();
+        let root = self.project.0.clone();
+        let task = cx.background_executor().spawn(async move {
+            let message = selected.map(|(change, hunk)| {
+                let result = if let Some(hunk) = hunk {
+                    git::apply_hunk(&root, &change, &hunk).map(|_| {
+                        if hunk.staged() {
+                            "Unstaged hunk in"
+                        } else {
+                            "Staged hunk in"
+                        }
+                    })
+                } else if change.can_stage() {
+                    git::stage(&root, &change).map(|_| "Staged")
+                } else {
+                    git::unstage(&root, &change).map(|_| "Unstaged")
+                };
+                match result {
+                    Ok(verb) => format!("{verb} {}", change.path.display()),
+                    Err(e) => format!("Index unchanged · {e}"),
+                }
+            });
+            (message, git::status(&root))
+        });
+        cx.spawn(async move |me, cx| {
+            let (message, status) = task.await;
+            let _ = me.update(cx, |s, cx| {
+                if let Some(message) = message {
+                    s.status = message;
+                }
                 let changes = &mut s.changes;
                 changes.loading = false;
+                changes.updating_index = false;
+                if std::mem::take(&mut changes.refresh_pending) {
+                    s.refresh_changes(cx);
+                    return;
+                }
                 changes.label = match status {
                     Ok(Some(status)) => {
                         changes.files = status.changes;
-                        format!("{}  ·  {} changes", status.branch, changes.files.len())
+                        if changes.files.is_empty() {
+                            format!("{}  ·  Clean working tree", status.branch)
+                        } else {
+                            status.branch
+                        }
                     }
                     Ok(None) => "Open a Git worktree root".into(),
                     Err(e) => e.to_string(),
@@ -58,48 +174,209 @@ impl Studio {
 }
 
 impl Changes {
+    fn hunk_row(change: &git::Change, index: usize, hunk: &git::Hunk, cx: &Context<Studio>) -> Div {
+        let mut lines = hunk.text().lines();
+        let verb = if hunk.staged() {
+            "Unstage hunk"
+        } else {
+            "Stage hunk"
+        };
+        let selected = change.clone();
+        let patch = hunk.clone();
+        let header = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .justify_between()
+            .px_2()
+            .h(px(30.))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(rgb(DIM))
+                    .child(lines.next().unwrap_or_default().to_string()),
+            )
+            .child(
+                div()
+                    .id((verb, index))
+                    .test_support()
+                    .flex_shrink_0()
+                    .cursor_pointer()
+                    .px_2()
+                    .py_1()
+                    .rounded_sm()
+                    .hover(|d| d.bg(rgb(EDGE)))
+                    .text_color(rgb(BLUE))
+                    .child(verb)
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        s.change_index(&selected, Some(patch.clone()), cx)
+                    })),
+            );
+        div().bg(rgb(BG)).pb_1().child(header).child(
+            div()
+                .id(("patch", index))
+                .overflow_x_scroll()
+                .font_family(panels::MONO)
+                .text_size(px(12.))
+                .line_height(px(18.))
+                .whitespace_nowrap()
+                .children(lines.map(|line| {
+                    let (fg, bg) = if line.starts_with('+') {
+                        (0x99e3b2, 0x20382e)
+                    } else if line.starts_with('-') {
+                        (0xffb2a1, 0x402a2d)
+                    } else {
+                        (DIM, BG)
+                    };
+                    div()
+                        .px_2()
+                        .text_color(rgb(fg))
+                        .bg(rgb(bg))
+                        .child(line.to_string())
+                })),
+        )
+    }
+
     pub(super) fn panel(&self, cx: &Context<Studio>) -> Div {
         let mut entries = div().id("changes").flex_1().min_h_0().overflow_y_scroll();
-        // Bound layout work on large checkouts. Full status remains available in the library.
+        let mut staged = Vec::new();
+        let mut unstaged = Vec::new();
+        let mut protected = Vec::new();
+        let mut partial = Vec::new();
         for (i, change) in self.files.iter().take(200).enumerate() {
-            let path = change.path.clone();
-            let color = if change.conflicted() {
-                0xf09a85
-            } else if change.staged() {
-                0x91d5ab
+            if change.can_unstage() {
+                staged.push(i);
+            } else if change.can_stage() {
+                unstaged.push(i);
+            } else if change.supports_hunks() {
+                partial.push(i);
             } else {
-                BLUE
-            };
-            let code = String::from_utf8_lossy(&change.xy).replace('.', " ");
+                protected.push(i);
+            }
+        }
+        for (title, group, color) in [
+            ("Staged", staged, 0x91d5ab),
+            ("Changes", unstaged, BLUE),
+            ("Partially staged", partial, 0xecc585),
+            ("Review in Git", protected, 0xf09a85),
+        ] {
+            if group.is_empty() {
+                continue;
+            }
             entries = entries.child(
                 div()
-                    .id(("change", i))
-                    .test_support()
-                    .h(px(27.))
+                    .px_3()
+                    .py_2()
+                    .mt_1()
+                    .border_t_1()
+                    .border_color(rgb(EDGE))
+                    .text_color(rgb(DIM))
+                    .child(format!("{title}    {}", group.len())),
+            );
+            for i in group {
+                let change = &self.files[i];
+                let path = change.path.clone();
+                let label = match &change.original_path {
+                    Some(old) => format!("{} → {}", old.display(), path.display()),
+                    None => path.display().to_string(),
+                };
+                let code = String::from_utf8_lossy(&change.xy).replace('.', "");
+                let mut row = div()
                     .flex()
                     .items_center()
-                    .gap_2()
-                    .px_3()
-                    .cursor_pointer()
+                    .h(px(29.))
+                    .pl_3()
+                    .pr_2()
+                    .gap_1()
                     .hover(|d| d.bg(rgb(EDGE)))
                     .child(
                         div()
-                            .font_family("Menlo")
+                            .font_family(panels::MONO)
                             .text_color(rgb(color))
-                            .w(px(22.))
+                            .w(px(21.))
                             .flex_shrink_0()
                             .child(code),
                     )
-                    .child(div().truncate().child(path.display().to_string()))
-                    .on_click(cx.listener(move |s, _, w, cx| s.open(path.clone(), w, cx))),
-            );
+                    .child(
+                        div()
+                            .id(("change", i))
+                            .test_support()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .cursor_pointer()
+                            .child(label.escape_debug().to_string())
+                            .on_click(cx.listener(move |s, _, w, cx| s.open(path.clone(), w, cx))),
+                    );
+                let review = self.review.as_ref().filter(|(row, _)| *row == i);
+                if change.supports_hunks() {
+                    row = row.child(
+                        div()
+                            .id(("diff", i))
+                            .test_support()
+                            .cursor_pointer()
+                            .flex_shrink_0()
+                            .text_color(rgb(if review.is_some() { BLUE } else { INK }))
+                            .px_1()
+                            .py_1()
+                            .rounded_sm()
+                            .hover(|d| d.bg(rgb(BG)))
+                            .child(if review.is_some() { "Hide" } else { "Diff" })
+                            .on_click(cx.listener(move |s, _, _, cx| s.review_hunks(i, cx))),
+                    );
+                }
+                if change.can_stage() || change.can_unstage() {
+                    let verb = if change.can_stage() {
+                        "Stage"
+                    } else {
+                        "Unstage"
+                    };
+                    let selected = change.clone();
+                    row = row.child(
+                        div()
+                            .id((verb, i))
+                            .test_support()
+                            .flex_shrink_0()
+                            .cursor_pointer()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .hover(|d| d.bg(rgb(BG)))
+                            .text_color(rgb(color))
+                            .child(verb)
+                            .on_click(
+                                cx.listener(move |s, _, _, cx| s.change_index(&selected, None, cx)),
+                            ),
+                    );
+                } else if !change.supports_hunks() {
+                    let reason = if change.conflicted() {
+                        "Conflict"
+                    } else if change.staged() && change.unstaged() {
+                        "Partial"
+                    } else {
+                        "Read only"
+                    };
+                    row = row.child(div().text_color(rgb(DIM)).flex_shrink_0().child(reason));
+                }
+                entries = entries.child(row);
+                if let Some((_, hunks)) = review {
+                    entries = entries.children(
+                        hunks
+                            .iter()
+                            .enumerate()
+                            .map(|(j, h)| Self::hunk_row(change, j, h, cx)),
+                    );
+                }
+            }
         }
         if self.files.len() > 200 {
             entries = entries.child(
                 div()
                     .px_3()
                     .text_color(rgb(DIM))
-                    .child("Showing first 200 paths"),
+                    .child(format!("Showing 200 of {} paths", self.files.len())),
             );
         }
         div()
@@ -124,6 +401,7 @@ impl Changes {
                 div()
                     .px_3()
                     .pb_2()
+                    .truncate()
                     .text_color(rgb(BLUE))
                     .child(self.label.clone()),
             )
@@ -133,7 +411,7 @@ impl Changes {
                     .px_3()
                     .py_2()
                     .text_color(rgb(DIM))
-                    .child("Index / disk   ·   ?? untracked"),
+                    .child("Stage uses saved files"),
             )
     }
 }

@@ -62,16 +62,7 @@ impl Studio {
     fn new(project: Project, w: &mut Window, cx: &mut Context<Self>) -> Self {
         let me = cx.weak_entity();
         w.on_window_should_close(cx, move |_, cx| {
-            me.update(cx, |s, cx| {
-                if s.tabs.iter().any(|t| t.buffer.dirty() || t.buffer.saving()) {
-                    s.status = "Unsaved files • save or close modified tabs before quitting".into();
-                    cx.notify();
-                    false
-                } else {
-                    true
-                }
-            })
-            .unwrap_or(true)
+            me.update(cx, |s, cx| s.can_close(cx)).unwrap_or(true)
         });
         let mut s = Self {
             project,
@@ -96,6 +87,21 @@ impl Studio {
         s.root_focus.focus(w, cx);
         s.scan(PathBuf::new(), cx);
         s
+    }
+    fn can_close(&mut self, cx: &mut Context<Self>) -> bool {
+        self.status = if self.changes.updating_index {
+            "Wait for the Git index update to finish".into()
+        } else if self
+            .tabs
+            .iter()
+            .any(|t| t.buffer.dirty() || t.buffer.saving())
+        {
+            "Save or close modified tabs before quitting".into()
+        } else {
+            return true;
+        };
+        cx.notify();
+        false
     }
     fn scan(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         let p = self.project.clone();
@@ -285,6 +291,9 @@ impl Studio {
                         }
                         Err(e) => e.to_string(),
                     };
+                    if s.changes.visible {
+                        s.refresh_changes(cx);
+                    }
                     cx.notify()
                 }
             });
@@ -512,14 +521,7 @@ impl Studio {
                 "o" => self.choose(cx),
                 "n" => self.new_file(w, cx),
                 "q" => {
-                    if self
-                        .tabs
-                        .iter()
-                        .any(|t| t.buffer.dirty() || t.buffer.saving())
-                    {
-                        self.status = "Save or close modified tabs before quitting".into();
-                        cx.notify()
-                    } else {
+                    if self.can_close(cx) {
                         w.remove_window()
                     }
                 }
@@ -919,8 +921,127 @@ fn main() {
 
 #[cfg(all(test, feature = "ui-test"))]
 mod workflow {
+    use super::Panel;
     use super::{AppContext, Context, Path, Project, Studio, TestAppContext, base, px, size};
+    use gpui_kit::point;
     use gpui_kit::test::TestWindowExt;
+    #[gpui_kit::test]
+    fn git_and_panel_workflow(cx: &mut TestAppContext) {
+        use std::{fs, process::Command};
+        let root = std::env::temp_dir().join(format!("strand-git-window-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let git = |args: &[&str]| {
+            let mut cmd = Command::new("git");
+            for (key, _) in std::env::vars_os() {
+                if key.as_encoded_bytes().starts_with(b"GIT_") {
+                    cmd.env_remove(key);
+                }
+            }
+            let result = cmd
+                .current_dir(&root)
+                .args([
+                    "-c",
+                    "core.hooksPath=/dev/null",
+                    "-c",
+                    "commit.gpgsign=false",
+                    "-c",
+                    "user.email=strand@example.invalid",
+                    "-c",
+                    "user.name=Strand",
+                ])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(result.status.success(), "{result:?}");
+            result.stdout
+        };
+        git(&["init", "-b", "main"]);
+        fs::write(root.join("Loop.kt"), "val n = 1\n").unwrap();
+        git(&["add", "Loop.kt"]);
+        git(&["commit", "-m", "base"]);
+        fs::write(root.join("Loop.kt"), "val n = 2\n").unwrap();
+        let p = Project::open(&root).unwrap();
+        cx.update(gpui_kit::init);
+        let mut view = None;
+        let h = cx.open_window(
+            size(px(1180.), px(760.)),
+            |w, cx: &mut Context<base::Root>| {
+                let s = cx.new(|cx| Studio::new(p, w, cx));
+                view = Some(s.clone());
+                base::Root::new(s, w, cx)
+            },
+        );
+        let v = view.unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| {
+            w.click(("row", 0usize), cx);
+            w.click("Git", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| {
+            w.drag(point(px(304.), px(122.)), point(px(418.), px(122.)), cx);
+            assert_eq!(
+                v.read(cx).panels.extent(Panel::Git, w.viewport_size()),
+                px(418.)
+            );
+            assert_eq!(
+                v.read(cx).panels.extent(Panel::Project, w.viewport_size()),
+                px(238.)
+            );
+            // A macOS drag can deliver no intermediate moves.
+            use gpui_kit::{InputEvent, MouseButton, MouseDownEvent, MouseUpEvent};
+            w.render_frame(cx);
+            w.dispatch_event(
+                MouseDownEvent {
+                    button: MouseButton::Left,
+                    position: point(px(416.), px(120.)),
+                    ..Default::default()
+                }
+                .to_platform_input(),
+                cx,
+            );
+            w.render_frame(cx);
+            w.dispatch_event(
+                MouseUpEvent {
+                    button: MouseButton::Left,
+                    position: point(px(485.), px(120.)),
+                    ..Default::default()
+                }
+                .to_platform_input(),
+                cx,
+            );
+            w.render_frame(cx);
+            assert_eq!(
+                v.read(cx).panels.extent(Panel::Git, w.viewport_size()),
+                px(485.)
+            );
+            w.click(("diff", 0usize), cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| w.click(("Stage hunk", 0usize), cx))
+            .unwrap();
+        cx.run_until_parked();
+        assert_eq!(git(&["show", ":Loop.kt"]), b"val n = 2\n");
+        cx.update_window(h.into(), |_, w, cx| w.click(("Unstage", 0usize), cx))
+            .unwrap();
+        cx.run_until_parked();
+        assert_eq!(git(&["show", ":Loop.kt"]), b"val n = 1\n");
+        cx.update_window(h.into(), |_, w, cx| {
+            let editor = v.read(cx).tabs[0].state.clone();
+            w.click(("input", editor.entity_id()), cx);
+            w.input("x", cx);
+            assert!(editor.read(cx).value().contains('x'));
+            w.click(("Stage", 0usize), cx);
+            assert!(v.read(cx).status.contains("Save edits"));
+        })
+        .unwrap();
+        cx.run_until_parked();
+        assert_eq!(git(&["show", ":Loop.kt"]), b"val n = 1\n");
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[gpui_kit::test]
     fn edit_switch_save_and_guard(cx: &mut TestAppContext) {
         let root = std::env::temp_dir().join(format!("strand-window-{}", std::process::id()));
@@ -943,6 +1064,11 @@ mod workflow {
         cx.run_until_parked();
         cx.update_window(h.into(), |_, w, cx| {
             assert_eq!(v.read(cx).folders[Path::new("")].len(), 2);
+            w.drag(point(px(236.), px(160.)), point(px(335.), px(160.)), cx);
+            assert_eq!(
+                v.read(cx).panels.extent(Panel::Project, w.viewport_size()),
+                px(335.)
+            );
             w.click(("row", 0usize), cx);
         })
         .unwrap();
