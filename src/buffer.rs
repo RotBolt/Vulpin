@@ -75,6 +75,11 @@ impl Buffer {
         self.dirty
     }
 
+    /// A save owns the snapshot until its completion returns it.
+    pub fn saved_text(&self) -> Option<&str> {
+        (!self.saving()).then_some(self.file.saved.as_str())
+    }
+
     /// Input notifications can arrive after a save captured the same edit.
     /// Keep the generation for proposal checks even when the bytes match.
     pub fn reconcile(&mut self, live: &str) {
