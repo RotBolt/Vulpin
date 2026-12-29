@@ -314,6 +314,24 @@ impl Changes {
                             .on_click(cx.listener(move |s, _, w, cx| s.open(path.clone(), w, cx))),
                     );
                 let review = self.review.as_ref().filter(|(row, _)| *row == i);
+                if !change.conflicted() {
+                    let path = change.path.clone();
+                    row = row.child(
+                        div()
+                            .id(("file-diff", i))
+                            .test_support()
+                            .cursor_pointer()
+                            .flex_shrink_0()
+                            .px_1()
+                            .py_1()
+                            .rounded_sm()
+                            .hover(|d| d.bg(rgb(BG)))
+                            .child("Diff")
+                            .on_click(cx.listener(move |s, _, w, cx| {
+                                s.inspect_file(path.clone(), false, w, cx)
+                            })),
+                    );
+                }
                 if change.supports_hunks() {
                     row = row.child(
                         div()
@@ -326,7 +344,7 @@ impl Changes {
                             .py_1()
                             .rounded_sm()
                             .hover(|d| d.bg(rgb(BG)))
-                            .child(if review.is_some() { "Hide" } else { "Diff" })
+                            .child(if review.is_some() { "Hide" } else { "Hunks" })
                             .on_click(cx.listener(move |s, _, _, cx| s.review_hunks(i, cx))),
                     );
                 }

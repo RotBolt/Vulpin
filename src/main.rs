@@ -1,4 +1,6 @@
 mod changes;
+mod diff;
+mod inspect;
 mod panels;
 mod repository;
 use panels::{Panel, Panels};
@@ -52,6 +54,8 @@ struct Studio {
     visible: bool,
     confirm: bool,
     picker: Option<Picker>,
+    inspection: Option<inspect::Inspection>,
+    reading_patch: bool,
     open_request: u64,
     show_project: bool,
     changes: Changes,
@@ -81,6 +85,8 @@ impl Studio {
             visible: false,
             confirm: false,
             picker: None,
+            inspection: None,
+            reading_patch: false,
             open_request: 0,
             show_project: true,
             changes: Changes::default(),
@@ -544,7 +550,7 @@ impl Studio {
         cx.stop_propagation()
     }
 }
-fn action(label: &'static str) -> impl StatefulInteractiveElement + IntoElement {
+fn action(label: &'static str) -> impl StatefulInteractiveElement + IntoElement + Styled {
     div()
         .id(label)
         .test_support()
@@ -558,6 +564,9 @@ fn action(label: &'static str) -> impl StatefulInteractiveElement + IntoElement 
 }
 impl Render for Studio {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(view) = &self.inspection {
+            return view.render(self, w.viewport_size().width, cx);
+        }
         if let Some(screen) = &self.repository {
             return screen.render(self, cx);
         }
@@ -725,9 +734,15 @@ impl Render for Studio {
                     })),
             )
             .when(current.is_some(), |d| {
-                d.child(
-                    action("Close ×").on_click(cx.listener(|s, _, w, cx| s.close(false, w, cx))),
-                )
+                d.child(action("Diff").on_click(cx.listener(|s, _, w, cx| s.file_diff(w, cx))))
+                    .child(
+                        action("History")
+                            .on_click(cx.listener(|s, _, w, cx| s.file_history(w, cx))),
+                    )
+                    .child(
+                        action("Close ×")
+                            .on_click(cx.listener(|s, _, w, cx| s.close(false, w, cx))),
+                    )
             });
         let mut body = div().flex_1().min_w_0().flex().flex_col().child(tabs);
         if let Some(p) = &self.picker {
@@ -1030,6 +1045,28 @@ mod workflow {
                 v.read(cx).panels.extent(Panel::Git, w.viewport_size()),
                 px(485.)
             );
+            w.click(("file-diff", 0usize), cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| {
+            w.click("Side by side", cx);
+            w.click("Next hunk", cx);
+            w.click("Unified", cx);
+            w.click("History", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| {
+            w.click(("revision", 0usize), cx);
+            w.click("File diff", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| {
+            w.click("Side by side", cx);
+            w.press("escape", cx);
+            assert!(v.read(cx).inspection.is_none());
             w.click(("diff", 0usize), cx);
         })
         .unwrap();
@@ -1038,6 +1075,16 @@ mod workflow {
             .unwrap();
         cx.run_until_parked();
         assert_eq!(git(&["show", ":Loop.kt"]), b"val n = 2\n");
+        cx.update_window(h.into(), |_, w, cx| {
+            w.click("Diff", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| {
+            w.click("Previous hunk", cx);
+            w.click("‹ Back", cx);
+        })
+        .unwrap();
         cx.update_window(h.into(), |_, w, cx| w.click(("Unstage", 0usize), cx))
             .unwrap();
         cx.run_until_parked();
