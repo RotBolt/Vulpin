@@ -272,7 +272,35 @@ impl Drop for TemporaryIndex {
     }
 }
 
+fn lock_index(dir: &Path) -> io::Result<Lock> {
+    let path = dir.join("index.lock");
+    File::create_new(&path)
+        .map_err(|e| io::Error::new(e.kind(), format!("Cannot lock Git index: {e}")))?;
+    Ok(Lock(path))
+}
+
+fn copy_index(dir: &Path) -> io::Result<TemporaryIndex> {
+    let index = dir.join("index");
+    let scratch = dir.join(format!("strand-index-{}", std::process::id()));
+    fs::create_dir(&scratch)?;
+    let temp = scratch.join("index");
+    let guard = TemporaryIndex(scratch);
+    match index.symlink_metadata() {
+        Ok(m) if m.is_file() => {
+            let mut copy = File::create_new(&temp)?;
+            io::copy(&mut File::open(&index)?, &mut copy)?;
+            copy.set_permissions(m.permissions())?;
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        _ => return Err(io::Error::other("Cannot read Git index")),
+    }
+    Ok(guard)
+}
+
+pub mod branches;
+pub mod commits;
 mod hunks;
+pub mod trees;
 pub use hunks::{Hunk, apply_hunk, hunks};
 
 enum Edit<'a> {
@@ -288,10 +316,7 @@ fn update(root: &Path, selected: &Change, edit: Edit<'_>) -> io::Result<()> {
     }
     let dir = private_dir(&root)?;
     let index = dir.join("index");
-    let lock = dir.join("index.lock");
-    File::create_new(&lock)
-        .map_err(|e| io::Error::new(e.kind(), format!("Cannot lock Git index: {e}")))?;
-    let _lock = Lock(lock);
+    let _lock = lock_index(&dir)?;
 
     // Hold the normal Git lock over the recheck and publication. Let Git
     // update an isolated index so a failed check never publishes a subset.
@@ -308,19 +333,8 @@ fn update(root: &Path, selected: &Change, edit: Edit<'_>) -> io::Result<()> {
             }
         }
     }
-    let scratch = dir.join(format!("strand-index-{}", std::process::id()));
-    fs::create_dir(&scratch)?;
-    let temp = scratch.join("index");
-    let _temp = TemporaryIndex(scratch);
-    match index.symlink_metadata() {
-        Ok(m) if m.is_file() => {
-            let mut copy = File::create_new(&temp)?;
-            io::copy(&mut File::open(&index)?, &mut copy)?;
-            copy.set_permissions(m.permissions())?;
-        }
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        _ => return Err(io::Error::other("Cannot read Git index")),
-    }
+    let _temp = copy_index(&dir)?;
+    let temp = _temp.0.join("index");
     let mut cmd = worktree(&root);
     cmd.env("GIT_INDEX_FILE", &temp)
         .stdout(Stdio::null())
@@ -462,10 +476,10 @@ mod tests {
         sync::atomic::{AtomicUsize, Ordering},
     };
 
-    struct Repo(PathBuf);
+    pub(super) struct Repo(pub(super) PathBuf);
 
     impl Repo {
-        fn new() -> Self {
+        pub(super) fn new() -> Self {
             static NEXT: AtomicUsize = AtomicUsize::new(0);
             let path = std::env::temp_dir().join(format!(
                 "strand-git-{}-{}",
@@ -479,7 +493,7 @@ mod tests {
             repo
         }
 
-        fn command(&self) -> Command {
+        pub(super) fn command(&self) -> Command {
             let mut cmd = git(&self.0);
             cmd.env("GIT_CONFIG_GLOBAL", "/dev/null")
                 .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -492,18 +506,18 @@ mod tests {
             cmd
         }
 
-        fn run(&self, args: &[&str]) {
+        pub(super) fn run(&self, args: &[&str]) {
             let result = self.command().args(args).output().unwrap();
             assert!(result.status.success(), "{args:?} {result:?}");
         }
 
-        fn commit(&self, content: &str) {
+        pub(super) fn commit(&self, content: &str) {
             fs::write(self.0.join("a.kt"), content).unwrap();
             self.run(&["add", "a.kt"]);
             self.run(&["commit", "-m", "fixture"]);
         }
 
-        fn change(&self, name: &str) -> Change {
+        pub(super) fn change(&self, name: &str) -> Change {
             status(&self.0)
                 .unwrap()
                 .unwrap()
