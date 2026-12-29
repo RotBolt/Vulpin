@@ -84,6 +84,18 @@ With `ad37bda` running via Launch Services, two small Kotlin tabs, the Git panel
 
 Opened the branch list in the main project and BinarySearch.kt, Git and a shell in the [linked checkout](screenshots/worktree-build.jpg). Before running the Kotlin compiler, `target/desktop-bench --attach PID 3` observed two processes, 119.250 MiB root RSS, 121.594 MiB summed RSS and 0.000% tree CPU at idle. The root PID was the signed release test copy with both windows. Separate app instances were outside this process tree. This sample precedes the final changes to branch validation and staged diff generation. It establishes neither a per-window cost nor peak compiler memory.
 
+### Two visible editors · 2026-12-30
+
+On the same Mac, used a signed release copy of `863fe70` with a separate bundle identifier. Opened a disposable Kotlin repository through Launch Services, reviewed working changes and history, ran Split Editor from the command palette, opened BinarySearch.kt next to Partition.kt and hid Project. With both files saved, editor focus active and no terminal, ran `target/desktop-bench --attach PID 3` without further input.
+
+| Sample | Processes | Tree RSS, MiB | Tree CPU, % |
+| --- | ---: | ---: | ---: |
+| 1 | 1 | 129.969 | 0.914 |
+| 2 | 1 | 129.984 | 0.902 |
+| 3 | 1 | 129.984 | 0.906 |
+
+This is a short [split editor](screenshots/split-editors.jpg) observation after interacting with Git. Other Strand instances were outside this process tree. A matched single-pane control and repeated large-file cycles are still needed to isolate the extra cost of a split or characterize retention.
+
 ## Remaining measurements
 
 | Workload | Measure |

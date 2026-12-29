@@ -2,6 +2,14 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2026-12-30 · File review, split editors and commands
+
+- Started at `d5cc1fa`. Implemented read-only Git comparisons and history in `89de489`, dedicated views in `1ddaefd` and split editing and commands in `863fe70`. Reused GPUI Kit. No dependency changes. The inline staging control is now **Hunks**.
+- Used Computer Use with signed release copies and a disposable KotlinLab repository. Cmd+Shift+P and `Git` offered five commands. Return opened [file history](screenshots/file-history.jpg). Matched four commits with `git log --follow`, including the original Sort.kt, the rename to Partition.kt and a later two-hunk change. The unrelated binary search commit was absent.
+- Verified [unified](screenshots/diff-unified.jpg) and [side-by-side](screenshots/diff-split.jpg) layouts, intraline changes and navigation to hunk two. Git and Strand agreed on five additions and three deletions in the working patch and one staged addition. Widened row backgrounds after the first native pass and recaptured both layouts.
+- Tested Cmd+backslash and the [Split Editor command](screenshots/command-palette.jpg). Resized the divider and edited both Kotlin files. A regression test caught an inactive pane remaining selected after a click. Fixed mouse capture, checked [saving only the right pane](screenshots/split-save.jpg) against disk and verified the other pane's unsaved-close prompt. Saved the left edit, collapsed the split and checked both tabs survived. Compiled with `kotlinc src/*.kt -d ../review.jar` and ran `kotlin -cp ../review.jar practice.PartitionKt`. Checks passed with output `2, 1, 4, 4, 4, 8`. Reopened [both saved files](screenshots/split-editors.jpg) in the final build and [sampled memory and CPU](performance.md#two-visible-editors--2026-12-30).
+- Passed formatting, locked all-target Clippy with warnings denied, 44 library and 13 desktop tests including the large-project case, locked debug build, mac-check release build and strict codesign verification. No push. History follows up to 100 first-parent file changes. Split views support two distinct tabs. See the [roadmap](../ROADMAP.md#next-checks) for outstanding accessibility measurements, repository history, blame and the external workspace adapter.
+
 ## 2026-12-30 · Reviewed commits, branches, worktrees and keyboard paging
 
 - Started at `f20acc8`. Added Git operations in `f30c73c`, virtualized picker results in `aa4cc93` and window integration in `99ba58c`. No new dependencies. Used Computer Use on signed local release copies with disposable repositories on macOS.

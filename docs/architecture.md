@@ -9,11 +9,25 @@
 | [src/navigation.rs](../src/navigation.rs) | Cancellable path ranking and literal search. Live snapshots shadow files, including deleted files still open in the editor. |
 | [src/git.rs](../src/git.rs) | Git porcelain v2 status, index updates, [hunks](../src/git/hunks.rs), [commits](../src/git/commits.rs), [local branches](../src/git/branches.rs) and [worktrees](../src/git/trees.rs) at an explicit root. |
 | [src/repository.rs](../src/repository.rs) | Full-window review and branch controls, background repository jobs, open-window guards and tab reconciliation. |
+| [src/inspect.rs](../src/inspect.rs) | Read-only file review using [saved comparisons](../src/git/comparison.rs) and [file history](../src/git/history.rs). The [diff renderer](../src/diff.rs) shares one parsed patch between layouts. |
+| [src/split.rs](../src/split.rs) | Maps two visible panes to distinct entries in Studio's tab list. The [palette](../src/palette.rs) binds commands to existing window actions. |
 | [src/main.rs](../src/main.rs) | GPUI Kit application, one Studio per window. Owns folder cache, tabs, editor entities, prompts, focus and terminal rendering. [Picker](../src/picker.rs) and [Git changes](../src/changes.rs) are window controls. |
 | [src/terminal.rs](../src/terminal.rs) | One lazily started shell per window via portable-pty. Bounded channels connect reader and writer threads. A waiter reaps the child. vt100 holds screen and scrollback. |
 | [Cargo.toml](../Cargo.toml) | Default desktop feature. The ui-test feature adds GPUI test support. No background workspace daemon or remote API. |
 
 The app accepts a project directory and optional relative file. Opening another project creates another window. The initial root is resolved before starting GPUI. Subsequent project opens, file creation, scans, reads and writes use the background executor. A later selection invalidates an outstanding read. The picker holds one request identity. Replacing or closing it cancels obsolete work through a weak reference. After a 90 ms debounce, search materializes one shared rope snapshot at a time off the UI thread. The UI keeps at most 100 hits. Git is requested explicitly and renders up to 200 paths. A slow Git process can still hold a worker until it exits.
+
+## Editor focus and commands
+
+The active tab still owns the target for Save, Close and file commands. A split remembers the other tab index and which side has focus. Selection of a visible tab changes focus without moving either file. Opening a third tab reuses the active side. Mouse capture selects a pane before the underlying editor handles a click. A focus subscription also handles keyboard focus changes. Closing a tab collapses the split. A branch reload maps surviving panes back by relative path.
+
+GPUI Kit filters a per-invocation command list. A deferred confirmation must identify the same palette entity before dispatch. Commands restore editor focus and call the same operations as the toolbar. The two pickers and palette are mutually exclusive.
+
+## Read-only file review
+
+Each Studio allows one active Git read for the file viewer and one replaceable pending selection. A generation check drops results after navigation or dismissal. A running Git subprocess can finish after dismissal. Saved comparisons recheck the selected Git record after reading the patch. Untracked text uses the project's bounded reader. These views never update the index.
+
+File history parses NUL-separated first-parent Git records, following detected renames and keeping the path at each revision. Selecting an entry loads its patch by object ID. At most 100 records and 512 KiB of log output are accepted. A virtual list renders the visible rows. The side-by-side layout pairs deletions and additions in order within each run and shares scroll state. Intraline highlighting marks the span between the common Unicode prefix and suffix.
 
 ## Tool windows and Git
 

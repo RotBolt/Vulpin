@@ -30,6 +30,8 @@ Use a disposable project for initial verification. There is no installer, signin
 | macOS | Action |
 | --- | --- |
 | Cmd+Shift+O or Cmd+P | Find a file by name, path or letters in order |
+| Cmd+Shift+P | Search and run a command |
+| Cmd+\ | Split the editor or return to a single pane |
 | Cmd+Shift+F | Search the project for case-sensitive literal text, including unsaved editor contents |
 | Up / Down, Return, Escape | Choose a result, open it or dismiss the picker |
 | Page Up / Page Down | Move seven results at a time in either picker |
@@ -43,9 +45,21 @@ Scroll or page through up to 100 results. Up and Down wrap at the ends. Page Up 
 
 Drag the right edge of Project or Git, or the top of Terminal. Double-click a divider to restore its default size. Each window remembers all three sizes until it closes. The terminal header shows columns × rows. Run `stty size` to check the shell's rows and columns.
 
+### Commands and split editors
+
+Choose **Commands** or press Cmd+Shift+P. Type part of a command, such as `git`, use the arrow keys and press Return. Escape dismisses the palette. File commands appear when a file is open.
+
+Choose **Split** on the tab strip to edit two different files side by side. With one tab open, pick a second file. With several tabs, the next tab opens beside the active one. Click a pane or run **Focus Other Pane** to move between them. Save and Close act on the highlighted pane. Opening a third file replaces the active view and keeps the previous tab open. Drag the divider to resize or double-click it to center it. **Unsplit** keeps both tabs and their edits.
+
+### Review a file and its history
+
+Choose **Diff** in the tab strip or next to a path in Git. **Unstaged** compares the index with the saved file. **Staged** compares HEAD with the index. Save first to include editor changes. Choose **Unified** or **Side by side** and use **Previous hunk** and **Next hunk** to move between changes. Colored spans mark the changed middle of paired lines.
+
+Choose **History** to see up to 100 changes to the file along the first-parent chain. Click a commit to review its patch. Strand follows renames detected by Git and compares merges with their first parent. Use **Refresh** after external changes and Escape to return to the editor. Both views are read-only and support UTF-8 text patches up to 128 KiB, 800 lines and 4,096 bytes per line.
+
 ### Stage saved changes
 
-Open a trusted Git checkout or linked worktree at its root and press Cmd+9. Click a file name to open it. Use **Stage** or **Unstage** for a whole file. On modified text files, choose **Diff** to review and stage or unstage an individual hunk. Check the result with `git diff --cached`. Unstaging leaves working files intact.
+Open a trusted Git checkout or linked worktree at its root and press Cmd+9. Click a file name to open it. Use **Stage** or **Unstage** for a whole file. On modified text files, choose **Hunks** to review and stage or unstage an individual hunk. Check the result with `git diff --cached`. Unstaging leaves working files intact.
 
 Save the affected tabs first. Git refreshes after saves while visible and after index operations. Click **Refresh** after external changes. The panel shows the first 200 paths. Whole-file actions are unavailable on partially staged files. Review conflicts, overlapping or index-only edits, links and submodules in Git. Inline review accepts UTF-8 diffs up to 64 KiB, 400 lines and 2,048 bytes per line per comparison, without mode changes.
 
