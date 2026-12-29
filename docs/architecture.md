@@ -7,7 +7,8 @@
 | [src/lib.rs](../src/lib.rs) | Standard-library project model. Canonical root, relative paths, directory enumeration, UTF-8 reads, exclusive creation, conflict-aware saves and extension-based language selection. |
 | [src/buffer.rs](../src/buffer.rs) | Process-local buffer identity, revision-checked edit callbacks, pending save ownership and reconciliation. |
 | [src/navigation.rs](../src/navigation.rs) | Cancellable path ranking and literal search. Live snapshots shadow files, including deleted files still open in the editor. |
-| [src/git.rs](../src/git.rs) | Git porcelain v2 status, whole-file updates and [hunk review](../src/git/hunks.rs) at an explicit worktree root. |
+| [src/git.rs](../src/git.rs) | Git porcelain v2 status, index updates, [hunks](../src/git/hunks.rs), [commits](../src/git/commits.rs), [local branches](../src/git/branches.rs) and [worktrees](../src/git/trees.rs) at an explicit root. |
+| [src/repository.rs](../src/repository.rs) | Full-window review and branch controls, background repository jobs, open-window guards and tab reconciliation. |
 | [src/main.rs](../src/main.rs) | GPUI Kit application, one Studio per window. Owns folder cache, tabs, editor entities, prompts, focus and terminal rendering. [Picker](../src/picker.rs) and [Git changes](../src/changes.rs) are window controls. |
 | [src/terminal.rs](../src/terminal.rs) | One lazily started shell per window via portable-pty. Bounded channels connect reader and writer threads. A waiter reaps the child. vt100 holds screen and scrollback. |
 | [Cargo.toml](../Cargo.toml) | Default desktop feature. The ui-test feature adds GPUI test support. No background workspace daemon or remote API. |
@@ -20,7 +21,13 @@ The app accepts a project directory and optional relative file. Opening another 
 
 One background operation per Git panel inspects or updates the repository. Refresh requests coalesce. Before submitting an edit the UI checks the affected tabs, including both names of a rename and live text whose change notification may still be queued. A pending index update delays normal window close.
 
-Git operations clear inherited Git environment overrides and use literal paths. A selection includes the canonical root, branch and HEAD, raw status record, and file metadata. Writes acquire the worktree's index.lock exclusively and recheck the selection. Git updates a temporary index in the same private Git directory. Hunk actions recompute the diff and require the reviewed patch to match. For partial files, staged hunks must also appear in the HEAD-to-disk diff. A metadata recheck precedes atomic publication. No operation writes working files. Git filters can run during normal repository operations, so projects must be trusted. External writers can race the last check. Forced termination may leave a lock file.
+Git operations clear inherited Git environment overrides and use literal paths. A staging selection includes the canonical root, branch and HEAD, raw status record, and file metadata. Index updates acquire the worktree's index.lock exclusively and recheck the selection. Git updates a temporary index in the same private Git directory. Hunk actions recompute the diff and require the reviewed patch to match. For partial files, staged hunks must also appear in the HEAD-to-disk diff. A metadata recheck precedes atomic publication. Staging and unstaging leave working files intact.
+
+Commit review uses a temporary copy of the locked index to write an immutable tree. The patch compares that tree with the parent or empty tree. The lock is released during human review. Submission locks the index again and compares the root, branch, parent, tree and patch. After checking hook and signing requirements, Strand uses `commit-tree`, checks symbolic HEAD and updates the named branch with `update-ref` conditional on the old tip. A failed ref update can leave an unreachable object. The symbolic HEAD check and branch update are separate.
+
+Branch switching checks open windows and live tabs, including pending saves. The worker verifies tracked paths and Git status before calling `git switch` with ignored-file overwrite disabled. After any switch attempt, the worker rereads open paths because a failing checkout hook can follow a successful checkout. The UI invalidates old folder scans, retains unchanged or newly edited tabs, remounts changed files and closes unavailable clean files.
+
+Managed worktrees have a path receipt in their private Git directory. Cleanup checks window roots in the same process and revalidates the receipt, path, branch and commit. It locks the linked index, checks tracked flags and status including ignored files, then calls Git without force. The branch remains. A separate process or external writer can race these checks. Git filters and checkout hooks can run during normal operations, so projects must be trusted. Forced termination may leave a lock file.
 
 ## File lifecycle
 

@@ -32,13 +32,14 @@ Use a disposable project for initial verification. There is no installer, signin
 | Cmd+Shift+O or Cmd+P | Find a file by name, path or letters in order |
 | Cmd+Shift+F | Search the project for case-sensitive literal text, including unsaved editor contents |
 | Up / Down, Return, Escape | Choose a result, open it or dismiss the picker |
+| Page Up / Page Down | Move seven results at a time in either picker |
 | Cmd+F / Cmd+R | Find / replace within the current editor |
 | Cmd+Shift+[ / Cmd+Shift+] | Previous / next tab |
 | Cmd+1 / Cmd+9 | Toggle the Project / Git sidebar |
 | Cmd+Option+Left / Right | Narrow or widen the visible sidebar |
 | Cmd+Option+Up / Down | Grow or shrink the visible terminal |
 
-Search displays up to 100 results. Use a narrower query to refine matches. Search skips generated directories using the same rules as the explorer.
+Scroll or page through up to 100 results. Up and Down wrap at the ends. Page Up and Page Down stop at the first or last match. Use a narrower query to refine matches. Search skips generated directories using the same rules as the explorer.
 
 Drag the right edge of Project or Git, or the top of Terminal. Double-click a divider to restore its default size. Each window remembers all three sizes until it closes. The terminal header shows columns × rows. Run `stty size` to check the shell's rows and columns.
 
@@ -47,6 +48,20 @@ Drag the right edge of Project or Git, or the top of Terminal. Double-click a di
 Open a trusted Git checkout or linked worktree at its root and press Cmd+9. Click a file name to open it. Use **Stage** or **Unstage** for a whole file. On modified text files, choose **Diff** to review and stage or unstage an individual hunk. Check the result with `git diff --cached`. Unstaging leaves working files intact.
 
 Save the affected tabs first. Git refreshes after saves while visible and after index operations. Click **Refresh** after external changes. The panel shows the first 200 paths. Whole-file actions are unavailable on partially staged files. Review conflicts, overlapping or index-only edits, links and submodules in Git. Inline review accepts UTF-8 diffs up to 64 KiB, 400 lines and 2,048 bytes per line per comparison, without mode changes.
+
+### Commit reviewed changes
+
+In Git, choose **Review commit** to see the staged diff, local branch and tree ID. Enter a short message and choose **Commit staged**. Unstaged and unsaved edits stay out of the commit. If the index or branch changes during review, use **Refresh diff** and check the new patch. Escape returns to the editor.
+
+Review supports UTF-8 text patches up to 128 KiB, 800 lines and 4,096 bytes per line. Use Git directly for binary or larger patches, detached HEAD, ongoing merges, signed commits or repositories with executable commit hooks. Strand makes local commits only.
+
+### Switch branches or open a worktree
+
+Choose **Branches** in Git. The lists show up to 200 local branches and 200 checkouts. Use **Switch** or enter a new name and choose **Create and switch**. Save tabs, finish Git operations, close other windows for this checkout and commit or stash changes including untracked files first. Git status can report a clean tree when files use `assume-unchanged` or `skip-worktree`. Strand refuses to switch in that case.
+
+To keep working on two branches, enter a new branch name and choose **Create worktree**. Strand opens a separate window at the current commit with its own tabs and shell. Local edits stay in the original checkout. On macOS, managed checkouts live under `~/Library/Application Support/Strand/Worktrees`. Use **Open window** for an existing checkout.
+
+To retire a managed checkout, stop any jobs there and close its windows. From another checkout, choose **Remove…** and confirm **Remove checkout**. Strand keeps the branch and commits. It refuses dirty, locked or detached checkouts and checks for ignored files such as build output. The open-window check covers one Strand process. Close other apps using the checkout before removal.
 
 ## Verification
 

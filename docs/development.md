@@ -2,6 +2,16 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2026-12-30 · Reviewed commits, branches, worktrees and keyboard paging
+
+- Started at `f20acc8`. Added Git operations in `f30c73c`, virtualized picker results in `aa4cc93` and window integration in `99ba58c`. No new dependencies. Used Computer Use on signed local release copies with disposable repositories on macOS.
+- Changed the staged file after opening review. Strand [refused the stale patch](screenshots/stale-commit.jpg), kept the message and [refreshed the diff](screenshots/commit-review.jpg). The resulting fixture commit `c287a63` had tree `96fb11ca73b9ce478e4fa151f6be62779391a6cb`. Switching to practice refreshed the open Kotlin file. The final build compares immutable objects. A second native commit in SearchLab matched `git write-tree` exactly at `60961041b5de26d431d5526991b7c17ee7ab45b0`.
+- Reproduced a switch succeeding with a hidden local edit in an automated test. Shared the tracked-path guard with worktree cleanup. The [native refusal](screenshots/branch-guard.jpg) preserved the file and branch even though Git status showed a clean tree. The checkout guard rejects hidden entries and fails closed above 4 MiB of tracked path output.
+- Created [feature/sort in its own window](screenshots/worktrees.jpg) using isolated fixture storage. Checked the shell directory and branch, then [compiled and ran both Kotlin sources](screenshots/worktree-build.jpg) with `kotlinc src/*.kt -d test.jar && kotlin -cp test.jar practice.PartitionKt`. Checks passed and output was `2, 1, 4, 4, 4, 7`. The original checkout stayed clean. See the [two-window idle sample](performance.md#two-worktree-windows--2026-12-29).
+- Removal first refused the open window, then [refused the untracked JAR](screenshots/worktree-cleanup.jpg). Moved the JAR out and compared it to its backup. Confirmed removal, verified only the main checkout remained and checked that refs/heads/feature/sort still pointed at `c287a63`. Window protection is process-local. Stop external writers before cleanup.
+- Page Down [selected result 8 of 14](screenshots/picker-page.jpg) and Return opened Exercise08.kt with the expected contents. Automated checks include mouse scrolling and keyboard paging through 100 results.
+- Passed formatting, locked all-target Clippy with warnings denied, 38 library and nine desktop tests with `--include-ignored`, locked debug build, `bash scripts/mac-check.sh --build-only` and strict codesign verification. No push. Continue with [the roadmap](../ROADMAP.md#next-checks). First paint, long-run accessibility memory and peak build memory remain open.
+
 ## 2026-12-29 · Tool windows, staging and retained editor memory
 
 - Started at `97f3f04`. Repeated four Kotlin and four plain-text open/close cycles, then traced seven Kotlin cycles. [Measurements](performance.md#repeated-editor-closes--2026-12-29) separate RSS from live allocations and identify 22.2 MiB in two AccessKit node table allocations. `b3f997a` checks that the editor entity is released. Longer-run growth remains unresolved.

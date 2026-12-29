@@ -80,6 +80,10 @@ In a separate Kotlin run launched with `open -n --env MallocStackLogging=1`, `he
 
 With `ad37bda` running via Launch Services, two small Kotlin tabs, the Git panel at 510 points showing two hunks, and a previously resized /bin/sh session hidden, three one-second `desktop-bench --attach PID 3` samples each showed two processes, 116.156 MiB root RSS, 118.609 MiB tree RSS and 0% tree CPU. This fixture had no large file open during that process lifetime. It is a separate workload from the retention experiment.
 
+### Two worktree windows · 2026-12-29
+
+Opened the branch list in the main project and BinarySearch.kt, Git and a shell in the [linked checkout](screenshots/worktree-build.jpg). Before running the Kotlin compiler, `target/desktop-bench --attach PID 3` observed two processes, 119.250 MiB root RSS, 121.594 MiB summed RSS and 0.000% tree CPU at idle. The root PID was the signed release test copy with both windows. Separate app instances were outside this process tree. This sample precedes the final changes to branch validation and staged diff generation. It establishes neither a per-window cost nor peak compiler memory.
+
 ## Remaining measurements
 
 | Workload | Measure |
