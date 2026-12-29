@@ -7,12 +7,20 @@
 | [src/lib.rs](../src/lib.rs) | Standard-library project model. Canonical root, relative paths, directory enumeration, UTF-8 reads, exclusive creation, conflict-aware saves and extension-based language selection. |
 | [src/buffer.rs](../src/buffer.rs) | Process-local buffer identity, revision-checked edit callbacks, pending save ownership and reconciliation. |
 | [src/navigation.rs](../src/navigation.rs) | Cancellable path ranking and literal search. Live snapshots shadow files, including deleted files still open in the editor. |
-| [src/git.rs](../src/git.rs) | Read-only Git porcelain v2 inspection at an explicit worktree root. Separates index and disk state, including conflicts, renames and untracked paths. |
+| [src/git.rs](../src/git.rs) | Git porcelain v2 status, whole-file updates and [hunk review](../src/git/hunks.rs) at an explicit worktree root. |
 | [src/main.rs](../src/main.rs) | GPUI Kit application, one Studio per window. Owns folder cache, tabs, editor entities, prompts, focus and terminal rendering. [Picker](../src/picker.rs) and [Git changes](../src/changes.rs) are window controls. |
 | [src/terminal.rs](../src/terminal.rs) | One lazily started shell per window via portable-pty. Bounded channels connect reader and writer threads. A waiter reaps the child. vt100 holds screen and scrollback. |
 | [Cargo.toml](../Cargo.toml) | Default desktop feature. The ui-test feature adds GPUI test support. No background workspace daemon or remote API. |
 
 The app accepts a project directory and optional relative file. Opening another project creates another window. The initial root is resolved before starting GPUI. Subsequent project opens, file creation, scans, reads and writes use the background executor. A later selection invalidates an outstanding read. The picker holds one request identity. Replacing or closing it cancels obsolete work through a weak reference. After a 90 ms debounce, search materializes one shared rope snapshot at a time off the UI thread. The UI keeps at most 100 hits. Git is requested explicitly and renders up to 200 paths. A slow Git process can still hold a worker until it exits.
+
+## Tool windows and Git
+
+[Panels](../src/panels.rs) hold three independent preferred sizes per window. GPUI Kit handles provide drag and reset. The final mouse-up also sets the extent when macOS coalesces the drag. The terminal grid uses the font advance and available viewport. A one-element queue coalesces kernel resize requests on the PTY writer thread. Both vt100 grids are checked before shrinking to avoid splitting a wide glyph. The screen is capped at 512 columns and 256 rows.
+
+One background operation per Git panel inspects or updates the repository. Refresh requests coalesce. Before submitting an edit the UI checks the affected tabs, including both names of a rename and live text whose change notification may still be queued. A pending index update delays normal window close.
+
+Git operations clear inherited Git environment overrides and use literal paths. A selection includes the canonical root, branch and HEAD, raw status record, and file metadata. Writes acquire the worktree's index.lock exclusively and recheck the selection. Git updates a temporary index in the same private Git directory. Hunk actions recompute the diff and require the reviewed patch to match. For partial files, staged hunks must also appear in the HEAD-to-disk diff. A metadata recheck precedes atomic publication. No operation writes working files. Git filters can run during normal repository operations, so projects must be trusted. External writers can race the last check. Forced termination may leave a lock file.
 
 ## File lifecycle
 

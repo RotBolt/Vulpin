@@ -2,6 +2,14 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2026-12-29 · Tool windows, staging and retained editor memory
+
+- Started at `97f3f04`. Repeated four Kotlin and four plain-text open/close cycles, then traced seven Kotlin cycles. [Measurements](performance.md#repeated-editor-closes--2026-12-29) separate RSS from live allocations and identify 22.2 MiB in two AccessKit node table allocations. `b3f997a` checks that the editor entity is released. Longer-run growth remains unresolved.
+- Added Git file and hunk operations in `4481d98`, tool windows and PTY resizing in `3589106`, and desktop index controls and regression coverage in `ad37bda`. No dependency or lockfile changes. Caught a vt100 wide glyph panic, a dirty-state notification arriving after a Stage click, and native drags without intermediate movement. Added regression tests for all three.
+- Used Computer Use on the local signed Mac app. Dragged Project from 238 to 330 points, increased Terminal height and widened Git independently. Verified keyboard sizing and double-click reset. The [live PTY](screenshots/resized-tools.jpg) reported 14 rows × 105 columns, then 14 × 79 with Git widened. Both matched the terminal header.
+- In a disposable repository, staged only the comment in Partition.kt. `git diff --cached` showed line 3 and the working diff still showed line 28. Staged BinarySearch.kt and captured [both hunk actions beside Git status](screenshots/git-hunks.jpg). Unstaged the comment and the full file, confirmed the empty index diff and verified the [unsaved edit guard](screenshots/git-guard.jpg). Undid the transient edit. The fixture's two modified files and untracked test remained on disk.
+- Passed formatting, locked all-target Clippy with warnings denied, 25 library and seven desktop tests including the ignored 4,096-file test, locked debug build, `bash scripts/mac-check.sh --build-only` and strict signature verification. No pushes. Continue with [the next checks](../ROADMAP.md#next-checks), including commit review, keyboard paging and managed worktrees.
+
 ## 2026-12-27 · Native Mac launch and keyboard editing
 
 - Resumed from the uncommitted work on `99bc8aa`. Verified the I/O benchmark and committed the existing work as `8b03683` and `c0ff036`. The network recovered after retries. Installed Apple's Metal Toolchain using Xcode and verified `xcrun metal -v`. Rust 1.92 failed on GPUI's slice and string APIs. Pinned Rust 1.101.0 in `b8a1a10` without changing Cargo.lock.

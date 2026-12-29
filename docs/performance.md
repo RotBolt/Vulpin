@@ -76,6 +76,10 @@ At the end of the longer Kotlin sampling run RSS fell to 276.2 MiB and footprint
 
 In a separate Kotlin run launched with `open -n --env MallocStackLogging=1`, `heap -s PID` attributed the two largest retained blocks to AccessKit consumer hash tables keyed by NodeId with NodeState values. They totaled 11,632,640 bytes after one close and 23,232,512 bytes after seven. This is consistent with retained table capacity. It does not prove whether entries survive or predict the long-run bound. A GPUI regression test checks that the closed editor's weak reference expires after repaint. Keep accessibility enabled. Next compare longer runs with and without an accessibility client and inspect table capacity under upstream AccessKit updates.
 
+### Desktop after resizing and staging
+
+With `ad37bda` running via Launch Services, two small Kotlin tabs, the Git panel at 510 points showing two hunks, and a previously resized /bin/sh session hidden, three one-second `desktop-bench --attach PID 3` samples each showed two processes, 116.156 MiB root RSS, 118.609 MiB tree RSS and 0% tree CPU. This fixture had no large file open during that process lifetime. It is a separate workload from the retention experiment.
+
 ## Remaining measurements
 
 | Workload | Measure |

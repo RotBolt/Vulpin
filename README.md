@@ -35,8 +35,18 @@ Use a disposable project for initial verification. There is no installer, signin
 | Cmd+F / Cmd+R | Find / replace within the current editor |
 | Cmd+Shift+[ / Cmd+Shift+] | Previous / next tab |
 | Cmd+1 / Cmd+9 | Toggle the Project / Git sidebar |
+| Cmd+Option+Left / Right | Narrow or widen the visible sidebar |
+| Cmd+Option+Up / Down | Grow or shrink the visible terminal |
 
-Search displays up to 100 results. Use a narrower query to refine matches. Search skips generated directories using the same rules as the explorer. The Git panel runs on demand at the root of a Git checkout or linked worktree. Refresh to check the index and disk again. It shows up to 200 paths with Git's two status columns. Unsaved edits appear on tabs and enter Git status only after saving.
+Search displays up to 100 results. Use a narrower query to refine matches. Search skips generated directories using the same rules as the explorer.
+
+Drag the right edge of Project or Git, or the top of Terminal. Double-click a divider to restore its default size. Each window remembers all three sizes until it closes. The terminal header shows columns × rows. Run `stty size` to check the shell's rows and columns.
+
+### Stage saved changes
+
+Open a trusted Git checkout or linked worktree at its root and press Cmd+9. Click a file name to open it. Use **Stage** or **Unstage** for a whole file. On modified text files, choose **Diff** to review and stage or unstage an individual hunk. Check the result with `git diff --cached`. Unstaging leaves working files intact.
+
+Save the affected tabs first. Git refreshes after saves while visible and after index operations. Click **Refresh** after external changes. The panel shows the first 200 paths. Whole-file actions are unavailable on partially staged files. Review conflicts, overlapping or index-only edits, links and submodules in Git. Inline review accepts UTF-8 diffs up to 64 KiB, 400 lines and 2,048 bytes per line per comparison, without mode changes.
 
 ## Verification
 
@@ -51,6 +61,6 @@ The original Linux development build linked and its test suite passed. Tests cov
 ## Current boundaries
 
 - Text files only, UTF-8 up to 8 MiB. Symlinks and common generated directories are omitted. External changes are checked on save, with a remaining race between the final check and rename. Save replaces the file with a sibling temporary file and preserves Unix permissions. Extended metadata and hard-link identity are not retained. No autosave or crash recovery. Do not use this as your only copy.
-- One fixed-size 96×11 PTY per window, plain text screen with 1,000 history lines. No full color, terminal selection, IME or dynamic PTY resize yet. Only open trusted projects.
+- One resizable PTY per window, plain text screen with 1,000 history lines. No full color, terminal selection or IME yet. Narrowing across a wide glyph may keep extra columns to preserve it.
 - Kotlin and Kotlin script syntax with Tree-sitter. No semantic language server, builds UI, agents, TUI or persistent workspace daemon yet. The sample is source-only. No Kotlin SDK is bundled.
 - Model construction time printed on launch excludes first paint. See [Mac measurements and proposed regression checks](docs/performance.md) and [native screenshots](docs/development.md).
