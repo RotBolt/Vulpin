@@ -115,7 +115,7 @@ impl Project {
 
     // Share explorer exclusions and path checks. Keep only pending folders,
     // processing one directory at a time. Returning false ends traversal early.
-    fn walk_files(
+    pub(crate) fn walk_files(
         &self,
         cancelled: &impl Fn() -> bool,
         mut visit: impl FnMut(PathBuf) -> bool,

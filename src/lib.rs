@@ -2,8 +2,12 @@
 #[cfg(all(unix, feature = "desktop"))]
 pub mod adapter;
 pub mod buffer;
+#[cfg(all(unix, feature = "desktop"))]
+pub mod build;
 pub mod git;
 pub mod gradle;
+#[cfg(feature = "desktop")]
+pub mod kotlin;
 pub mod navigation;
 use std::{
     fs::{self, OpenOptions},

@@ -6850,10 +6850,13 @@ version = "0.1.0"
 dependencies = [
  "async-channel",
  "gpui-kit",
+ "libc",
  "portable-pty",
  "serde",
  "serde_json",
  "tempfile",
+ "tree-sitter",
+ "tree-sitter-kotlin-sg",
  "vt100",
 ]
 

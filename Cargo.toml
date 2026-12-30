@@ -6,8 +6,11 @@ edition = "2024"
 default = ["desktop"]
 ui-test = ["desktop","gpui-kit/test-support"]
 retention-bench = ["desktop"]
-desktop = ["dep:gpui-kit", "dep:portable-pty", "dep:vt100", "dep:serde", "dep:serde_json", "dep:tempfile"]
+desktop = ["dep:gpui-kit", "dep:portable-pty", "dep:vt100", "dep:serde", "dep:serde_json", "dep:tempfile", "dep:tree-sitter", "dep:tree-sitter-kotlin-sg", "dep:libc"]
 [dependencies]
+tree-sitter = { version = "0.27", optional = true }
+tree-sitter-kotlin-sg = { version = "0.4", optional = true }
+libc = { version = "0.2", optional = true }
 async-channel = "2.5"
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
