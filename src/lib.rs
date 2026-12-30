@@ -1,4 +1,6 @@
 //! Workspace primitives shared by Strand clients. Paths are relative to a canonical project root.
+#[cfg(all(unix, feature = "desktop"))]
+pub mod adapter;
 pub mod buffer;
 pub mod git;
 pub mod navigation;

@@ -6,9 +6,12 @@ edition = "2024"
 default = ["desktop"]
 ui-test = ["desktop","gpui-kit/test-support"]
 retention-bench = ["desktop"]
-desktop = ["dep:gpui-kit", "dep:portable-pty", "dep:vt100"]
+desktop = ["dep:gpui-kit", "dep:portable-pty", "dep:vt100", "dep:serde", "dep:serde_json", "dep:tempfile"]
 [dependencies]
 async-channel = "2.5"
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
+tempfile = { version = "3", optional = true }
 gpui-kit = { version = "=1.1.0", features=["tree-sitter-kotlin"], optional=true }
 portable-pty = {version="0.9",optional=true}
 vt100 = {version="0.16",optional=true}
