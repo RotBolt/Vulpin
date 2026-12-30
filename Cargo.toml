@@ -5,6 +5,7 @@ edition = "2024"
 [features]
 default = ["desktop"]
 ui-test = ["desktop","gpui-kit/test-support"]
+retention-bench = ["desktop"]
 desktop = ["dep:gpui-kit", "dep:portable-pty", "dep:vt100"]
 [dependencies]
 async-channel = "2.5"

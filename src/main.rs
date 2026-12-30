@@ -6,6 +6,8 @@ mod palette;
 mod panels;
 mod repository;
 mod resolve;
+#[cfg(feature = "retention-bench")]
+mod retention;
 mod split;
 mod tabs;
 mod timeline;
@@ -966,6 +968,8 @@ fn launch(project: Project, initial: Option<(PathBuf, Instant)>, cx: &mut App) {
         let view = cx.new(|cx| Studio::new(project, w, cx));
         if let Some((path, start)) = initial {
             view.update(cx, |s, cx| {
+                #[cfg(feature = "retention-bench")]
+                retention::start(s, w, cx);
                 s.launch_start = Some(start);
                 s.open(path, w, cx)
             });
