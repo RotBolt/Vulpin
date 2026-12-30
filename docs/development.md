@@ -2,6 +2,14 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2026-12-30 · Repository history, blame and editor navigation
+
+- Started at `b2fe88b`. Added Git queries in `5bd5dfe`, tab navigation and breadcrumbs in `8a5d346` and desktop history and blame in `b209459`. No dependency changes.
+- Used Computer Use with signed release copies and a disposable KotlinLab checkout. Matched [six commits and two changed paths](screenshots/repository-history.jpg) against Git. Selected the second file in side-by-side mode and checked a pure rename. [Blame](screenshots/git-blame.jpg) agreed with `git blame --date=short` on lines 3, 4, 6 and the saved local change on line 26. Line 4 opened [the pre-rename Sort.kt patch](screenshots/blame-origin.jpg) at `1b47038`. Escape returned to blame, then the editor. Opening blame from Commands excluded an unsaved comment and preserved it on return.
+- Used [breadcrumbs](screenshots/breadcrumbs.jpg) to open a sibling file and navigated from src into test/kotlin/practice with arrow keys. Filtered [recent tabs](screenshots/modified-tabs.jpg) by `test/`, used Ctrl+Tab, closed a tab and reopened it with Cmd+Shift+T. A regression test caught Return opening the previous result before the filter event arrived. The picker now checks the live query.
+- Middle-clicking an edited tab opened the [close guard](screenshots/tab-guard.jpg). Fixed focus after Cancel and tested immediate Cmd+Z, close without a prompt and reopen in the final build. Middle-clicking BinarySearch.kt left [both Partition.kt panes](screenshots/tab-panes.jpg) in place. Verified the fixture index was unchanged and only the original working edit remained. Compiled both source sets with kotlinc and ran `practice.PartitionKt` and `checks.partitionChecks()`. Checks passed with output `2, 1, 4, 4, 4, 8`.
+- Passed formatting, locked all-target Clippy with warnings denied, 51 library and 16 desktop tests including the 4,096-file case, locked debug build, mac-check release build and strict signature verification. [Three idle samples](performance.md#history-and-tab-navigation--2026-12-30) measured 125.938 MiB. No push. Follow up on [conflict resolution, narrow windows and long-run memory](../ROADMAP.md#next-checks).
+
 ## 2026-12-30 · File review, split editors and commands
 
 - Started at `d5cc1fa`. Implemented read-only Git comparisons and history in `89de489`, dedicated views in `1ddaefd` and split editing and commands in `863fe70`. Reused GPUI Kit. No dependency changes. The inline staging control is now **Hunks**.

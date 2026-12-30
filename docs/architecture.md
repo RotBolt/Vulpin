@@ -10,6 +10,8 @@
 | [src/git.rs](../src/git.rs) | Git porcelain v2 status, index updates, [hunks](../src/git/hunks.rs), [commits](../src/git/commits.rs), [local branches](../src/git/branches.rs) and [worktrees](../src/git/trees.rs) at an explicit root. |
 | [src/repository.rs](../src/repository.rs) | Full-window review and branch controls, background repository jobs, open-window guards and tab reconciliation. |
 | [src/inspect.rs](../src/inspect.rs) | Read-only file review using [saved comparisons](../src/git/comparison.rs) and [file history](../src/git/history.rs). The [diff renderer](../src/diff.rs) shares one parsed patch between layouts. |
+| [src/timeline.rs](../src/timeline.rs) | Repository and line review. Uses [commit and file queries](../src/git/log.rs), [line attribution](../src/git/blame.rs) and the shared diff renderer. |
+| [src/tabs.rs](../src/tabs.rs) | Recent tab order, path labels, open-tab filtering and reopening. [Breadcrumbs](../src/crumbs.rs) browse directories relative to the project root. |
 | [src/split.rs](../src/split.rs) | Maps two visible panes to distinct entries in Studio's tab list. The [palette](../src/palette.rs) binds commands to existing window actions. |
 | [src/main.rs](../src/main.rs) | GPUI Kit application, one Studio per window. Owns folder cache, tabs, editor entities, prompts, focus and terminal rendering. [Picker](../src/picker.rs) and [Git changes](../src/changes.rs) are window controls. |
 | [src/terminal.rs](../src/terminal.rs) | One lazily started shell per window via portable-pty. Bounded channels connect reader and writer threads. A waiter reaps the child. vt100 holds screen and scrollback. |
@@ -19,15 +21,21 @@ The app accepts a project directory and optional relative file. Opening another 
 
 ## Editor focus and commands
 
-The active tab still owns the target for Save, Close and file commands. A split remembers the other tab index and which side has focus. Selection of a visible tab changes focus without moving either file. Opening a third tab reuses the active side. Mouse capture selects a pane before the underlying editor handles a click. A focus subscription also handles keyboard focus changes. Closing a tab collapses the split. A branch reload maps surviving panes back by relative path.
+The active tab owns the target for Save, Close and file commands. A split remembers the other tab index and which side has focus. Selection of a visible tab changes focus without moving either file. Opening a third tab reuses the active side. Mouse capture selects a pane before the underlying editor handles a click. A focus subscription also handles keyboard focus changes. Closing a visible tab collapses the split. Closing a hidden clean tab adjusts both indices in place. A branch reload maps surviving panes back by relative path.
 
-GPUI Kit filters a per-invocation command list. A deferred confirmation must identify the same palette entity before dispatch. Commands restore editor focus and call the same operations as the toolbar. The two pickers and palette are mutually exclusive.
+GPUI Kit filters a per-invocation command list. A deferred confirmation must identify the same palette entity before dispatch. Commands restore editor focus and call the same operations as the toolbar. The picker, breadcrumbs menu and palette are mutually exclusive.
+
+The tab picker filters only open paths and sorts by the last selection sequence, with the active tab last. It checks the current input before acting on Return because an input event can arrive late. Close compares the live rope against the saved text and blocks while saving. The last 32 distinct closed paths carry no buffer state. Breadcrumbs reuse explorer listings or load one directory on a worker. Dismissing the menu drops the task and a selection sequence guards late results.
 
 ## Read-only file review
 
 Each Studio allows one active Git read for the file viewer and one replaceable pending selection. A generation check drops results after navigation or dismissal. A running Git subprocess can finish after dismissal. Saved comparisons recheck the selected Git record after reading the patch. Untracked text uses the project's bounded reader. These views never update the index.
 
 File history parses NUL-separated first-parent Git records, following detected renames and keeping the path at each revision. Selecting an entry loads its patch by object ID. At most 100 records and 512 KiB of log output are accepted. A virtual list renders the visible rows. The side-by-side layout pairs deletions and additions in order within each run and shares scroll state. Intraline highlighting marks the span between the common Unicode prefix and suffix.
+
+Repository history reads up to 100 commits reachable from HEAD in Git date order. Changed files and patches use full object IDs. The worker checks the selected path pair against the same commit before generating a literal patch. Roots use the empty tree and merges use their first parent. Metadata is limited to 512 KiB per response and 2,000 changed files per commit.
+
+Blame reads a tracked working file up to 512 KiB, verifies its metadata again and compares every returned source line against the saved text. The parser caps Git output at 4 MiB and decodes historical filenames. Selecting a committed line opens that object and path directly, even outside the recent list. The timeline keeps one running read and one replaceable selection, discards stale results and virtualizes changed files and annotated lines.
 
 ## Tool windows and Git
 

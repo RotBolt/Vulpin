@@ -34,16 +34,25 @@ Use a disposable project for initial verification. There is no installer, signin
 | Cmd+\ | Split the editor or return to a single pane |
 | Cmd+Shift+F | Search the project for case-sensitive literal text, including unsaved editor contents |
 | Up / Down, Return, Escape | Choose a result, open it or dismiss the picker |
-| Page Up / Page Down | Move seven results at a time in either picker |
+| Page Up / Page Down | Move seven results at a time in file, text or tab searches |
 | Cmd+F / Cmd+R | Find / replace within the current editor |
 | Cmd+Shift+[ / Cmd+Shift+] | Previous / next tab |
+| Cmd+E | Filter open tabs by path |
+| Ctrl+Tab | Switch to the last active tab |
+| Cmd+Shift+T | Reopen the most recently closed file from disk |
 | Cmd+1 / Cmd+9 | Toggle the Project / Git sidebar |
 | Cmd+Option+Left / Right | Narrow or widen the visible sidebar |
 | Cmd+Option+Up / Down | Grow or shrink the visible terminal |
 
-Scroll or page through up to 100 results. Up and Down wrap at the ends. Page Up and Page Down stop at the first or last match. Use a narrower query to refine matches. Search skips generated directories using the same rules as the explorer.
+File and text searches show up to 100 results. Up and Down wrap at the ends. Page Up and Page Down stop at the first or last match. Use a narrower query to refine matches. Search skips generated directories using the same rules as the explorer.
 
 Drag the right edge of Project or Git, or the top of Terminal. Double-click a divider to restore its default size. Each window remembers all three sizes until it closes. The terminal header shows columns × rows. Run `stty size` to check the shell's rows and columns.
+
+### Tabs and breadcrumbs
+
+Choose **Tabs** or press Cmd+E for [open files in recent order](docs/screenshots/modified-tabs.jpg). The current file comes last. Type part of a path, such as `test/`, and press Return. Tabs with the same name include enough parent folders to tell them apart. Middle-click a tab to close it. Strand asks before discarding edits. Each window remembers up to 32 closed paths. Reopening reads the saved file, so discarded edits cannot be recovered.
+
+Click a folder in the [path below the tabs](docs/screenshots/breadcrumbs.jpg) to browse its children. Click the filename or run **Browse Breadcrumbs** to find siblings. Up and Down select an entry, Right enters a folder and Left or Backspace goes up. Return opens the selection. Escape returns to the editor.
 
 ### Commands and split editors
 
@@ -56,6 +65,14 @@ Choose **Split** on the tab strip to edit two different files side by side. With
 Choose **Diff** in the tab strip or next to a path in Git. **Unstaged** compares the index with the saved file. **Staged** compares HEAD with the index. Save first to include editor changes. Choose **Unified** or **Side by side** and use **Previous hunk** and **Next hunk** to move between changes. Colored spans mark the changed middle of paired lines.
 
 Choose **History** to see up to 100 changes to the file along the first-parent chain. Click a commit to review its patch. Strand follows renames detected by Git and compares merges with their first parent. Use **Refresh** after external changes and Escape to return to the editor. Both views are read-only and support UTF-8 text patches up to 128 KiB, 800 lines and 4,096 bytes per line.
+
+### Repository history and Git blame
+
+Open Git with Cmd+9 and choose [Repository history](docs/screenshots/repository-history.jpg) or run **Repository History** from Commands. Select a commit, then a changed file to review its patch. Strand lists up to 100 commits reachable from HEAD, including merged branches. Merge patches compare against the first parent. The viewer accepts up to 2,000 paths per commit and uses the same patch limits as file history.
+
+Choose [Blame](docs/screenshots/git-blame.jpg) on the tab strip or run **Git Blame**. It reads the tracked file on disk. Save first to include editor changes. Saved changes without a commit are highlighted as **Uncommitted**. Click a committed line to inspect [its original patch](docs/screenshots/blame-origin.jpg), including changes before a rename. Escape returns to blame, then to the editor. Use **Refresh** after changes on disk.
+
+Blame accepts regular UTF-8 files up to 512 KiB, 10,000 lines and 4,096 bytes per line. Very long commit metadata can exceed the 4 MiB Git output limit.
 
 ### Stage saved changes
 

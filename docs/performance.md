@@ -96,6 +96,20 @@ On the same Mac, used a signed release copy of `863fe70` with a separate bundle 
 
 This is a short [split editor](screenshots/split-editors.jpg) observation after interacting with Git. Other Strand instances were outside this process tree. A matched single-pane control and repeated large-file cycles are still needed to isolate the extra cost of a split or characterize retention.
 
+## History and tab navigation · 2026-12-30
+
+On macOS 26.5.1 arm64, used Computer Use with the signed release from the source in `b209459`. Opened a six-commit Kotlin repository, followed Git blame, undid an edit, closed and reopened a tab, reviewed repository history and browsed from main to test. Closed a background tab, opened and dismissed the tab picker and left [two same-named files visible](screenshots/tab-panes.jpg). No terminal or language service was running.
+
+Ran `target/desktop-bench --attach <pid> 3` on that window's process. The sampler reports the sum of resident memory across the process tree.
+
+| Elapsed (s) | Processes | Tree RSS (MiB) | Tree CPU (%) |
+| ---: | ---: | ---: | ---: |
+| 1.131 | 1 | 125.938 | 0.904 |
+| 2.235 | 1 | 125.938 | 0.905 |
+| 3.346 | 1 | 125.938 | 0.900 |
+
+These idle samples exclude short-lived Git subprocesses that had already exited. Peak Git memory, long-run retention and input latency require separate measurements.
+
 ## Remaining measurements
 
 | Workload | Measure |
