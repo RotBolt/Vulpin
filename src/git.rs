@@ -301,6 +301,7 @@ pub mod blame;
 pub mod branches;
 pub mod commits;
 pub mod comparison;
+pub mod conflicts;
 pub mod history;
 mod hunks;
 pub mod log;
