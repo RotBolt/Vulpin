@@ -6,6 +6,9 @@
 | --- | --- |
 | [src/lib.rs](../src/lib.rs) | Standard-library project model. Canonical root, relative paths, directory enumeration, UTF-8 reads, exclusive creation, conflict-aware saves and extension-based language selection. |
 | [src/buffer.rs](../src/buffer.rs) | Process-local buffer identity, revision-checked edit callbacks, pending save ownership and reconciliation. |
+| [src/kotlin.rs](../src/kotlin.rs) | Cancellable Tree-sitter queries over live snapshots and project files. [Kotlin commands](../src/intelligence.rs) own focus, syntax markers and revision checks for completion. |
+| [src/gradle.rs](../src/gradle.rs) | Static Gradle hints from settings, scripts and source directories. Reads at most 256 KiB per script with a 4 MiB budget and 256 included projects. |
+| [src/build.rs](../src/build.rs) | Unix task execution, process-group cancellation and [compiler locations](../src/build/diagnostic.rs). The [Build panel](../src/builds.rs) owns task selection and the last run’s output. |
 | [src/adapter.rs](../src/adapter.rs) | Opt-in Unix socket, versioned input, project and Git queries. [Agent panel](../src/agent.rs) owns snapshots, human review, worktree scans and recent outcomes. |
 | [src/resolve.rs](../src/resolve.rs) | Conflict preview, live editor handoff and staging through [Git conflict operations](../src/git/conflicts.rs). |
 | [src/navigation.rs](../src/navigation.rs) | Cancellable path ranking and literal search. Live snapshots shadow files, including deleted files still open in the editor. |
@@ -20,6 +23,14 @@
 | [Cargo.toml](../Cargo.toml) | Default desktop feature. The ui-test feature adds GPUI test support. No background workspace daemon or remote API. |
 
 The app accepts a project directory and optional relative file. Opening another project creates another window. The initial root is resolved before starting GPUI. Subsequent project opens, file creation, scans, reads and writes use the background executor. A later selection invalidates an outstanding read. The picker holds one request identity. Replacing or closing it cancels obsolete work through a weak reference. After a 90 ms debounce, search materializes one shared rope snapshot at a time off the UI thread. The UI keeps at most 100 hits. Git is requested explicitly and renders up to 200 paths. A slow Git process can still hold a worker until it exits.
+
+## Kotlin and Gradle
+
+Opening a project starts neither analysis nor Gradle. Each Kotlin command snapshots open ropes, parses the active file first and discards syntax trees as it goes. Other open buffers precede disk files. The query stops at 256 hits, 2,048 Kotlin files or a 24 MiB budget, with a 2 MiB individual limit. Dropping the palette cancels the query. Applying a completion rechecks buffer identity, revision, text and IME state, then uses one undoable editor replacement. The editor clears diagnostic marks on changes.
+
+Static task discovery and execution are separate. The user starts one task against saved files in the current window. A worker checks the project root, resolves the wrapper or Gradle executable and passes one validated task as an argument. The wrapper and build logic are trusted code. A dedicated thread merges stdout and stderr, caps lines at 8 KiB before decoding and sends through a bounded 128-event channel. The window retains 1,000 lines and the first 256 diagnostics. Cancellation signals the child group, allows 750 ms for shutdown, escalates and waits for the leader. Detached processes can escape process groups. Single-use Gradle daemons and compiler workers need independent observation.
+
+Location parsing accepts project files only. Navigation rereads disk off the UI thread, checks modification time against build start, converts one-based UTF-16 columns and compares any open editor with the reread file. A newer selection or build cancels the jump. This guards ordinary edits. It cannot prove exactly which bytes a compiler read across concurrent external changes.
 
 ## Editor focus and commands
 

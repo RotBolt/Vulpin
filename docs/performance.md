@@ -149,3 +149,17 @@ In a separate release trial after staging a resolution and accepting an unsaved 
 | Indexing and Kotlin | Time to first correct result, completion and diagnostic latency, cancellation and peak memory |
 | Git and worktrees | Status, diff and switch latency, concurrent tasks and incremental cost per worktree |
 | Compose | Cold first render, warm edit-to-frame time, errors, worker memory after repeated refresh and close |
+
+## Kotlin and Gradle · 2026-12-30
+
+Signed arm64 release, Computer Use active, JDK 21.0.9, Gradle 9.9.2, Kotlin 2.3.20 and AGP 9.5.1. Follow the [Trails steps](../examples/trails/README.md) with `STRAND_PROFILE=1`. The final run used a clean copy, Gradle on PATH and cached dependencies. Each value is one observation. Query timings start before scheduling on the worker and end when the UI accepts its results. They exclude rendering and any subsequent file open.
+
+| Operation | Observed |
+| --- | --- |
+| Find Usages during :shared:jvmTest | 11.895 ms, three hits |
+| Go to Definition after the Android build | 3.622 ms, one hit |
+| Project Symbols | 3.649 ms, 15 hits |
+| Complete Identifier in a wrapper-backed copy with an unsaved edit | 4.218 ms, one hit |
+| :app:assembleDebug in the clean copy | 9.5 s, all 32 tasks executed |
+
+For process-tree sampling, run `target/desktop-bench --attach <pid> 3` while recompiling after fixing the type error. During a wrapper-backed run of :shared:compileKotlinJvm, all three samples saw three processes. Strand RSS stayed at 128.1 MiB. Tree RSS was 736.8, 799.5 and 868.8 MiB. A separate post-build sample after packaging Android found one process at 129.5 MiB. Sampling omitted startup and part of the build. The highest sample is not a peak measurement. Summed RSS can double-count shared pages. This fixture sets Kotlin compilation in-process inside Gradle and limits workers to three. Other compiler strategies may leave detached workers.

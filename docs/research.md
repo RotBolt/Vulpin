@@ -13,7 +13,7 @@ For each follow-up, record the source and versions, affected workflow, independe
 
 ## Kotlin and Compose feasibility · 2026-12-27
 
-These are proposed experiments. Neither backend has run in Strand.
+These are proposed experiments. The local source queries below leave the language-server and renderer evaluations open.
 
 **Kotlin.** Try a separately installed [JetBrains Kotlin LSP](https://github.com/Kotlin/kotlin-lsp#supported-features) on demand. The alpha server lists Gradle KMP support and labels Android Gradle Plugin support experimental. The [weekly builds](https://github.com/Kotlin/kotlin-lsp/blob/main/RELEASES.md) include a standalone macOS arm64 archive with a checksum (271.3588.0 at review). JetBrains describes [free direct use for Kotlin](https://blog.jetbrains.com/idea/2026/08/intellij-idea-goes-lsp/). The [public source license](https://github.com/Kotlin/kotlin-lsp/blob/main/LICENSE.txt) is Apache-2.0, but the [server includes proprietary components](https://github.com/Kotlin/kotlin-lsp#project-status). Review the exact binary's terms before bundling.
 
@@ -24,3 +24,9 @@ On a disposable flavored Android app with a KMP dependency, request completion a
 Compare the reference pixels with a reusable worker fed incrementally compiled classes and variant resources. Change a visible color, check the affected pixels, then introduce a compile error and recover. Reject obsolete frames. Separate cold startup from warm edit-to-frame p95 over 30 changes, counting full builds, retained classloaders and process-tree RSS after close.
 
 **Local prerequisites.** On this Mac, `kotlinc -version` reported 2.3.20 and `gradle --version` reported 9.4.1 on JDK 21.0.9. Check `JAVA_HOME` during discovery because `/usr/libexec/java_home -V` found no runtime here. Android SDK platforms 33 through 37 were present. Neither `kotlin-lsp` nor `intellij-server` was on PATH. The current Kotlin sample has no Gradle wrapper, Android module or Compose source.
+
+## Kotlin source navigation · 2026-12-30
+
+The locked Tree-sitter 0.27.3 and tree-sitter-kotlin-sg 0.4.1 crates both declare MIT in their Cargo manifests. GPUI Kit already uses them. Making them direct optional dependencies enabled the [source query service](../src/kotlin.rs) without a JVM or a separate index. On the [Trails fixture](../examples/trails/README.md) it found the shared declaration and all three calls, recognized an incomplete property prefix in a live buffer and flagged a missing brace. Gradle supplied the actual String-to-Int error. See [measurements](performance.md#kotlin-and-gradle--2026-12-30).
+
+This is a baseline for evaluating the separately installed language server. The parser can find same-named declarations in unrelated source sets, cannot see dependency classes and can underline an entire malformed declaration. The small fixture exercises KMP on JVM and an independent Android app. It leaves generated resources, platform-specific resolution and shared Android dependencies untested.

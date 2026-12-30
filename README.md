@@ -1,6 +1,6 @@
 # Strand · 0.1.0 developer preview
 
-A native GPUI Kit editor in Rust for opening a local project, editing Kotlin and running a shell. This source snapshot uses a single process and an independent project model per window.
+A native GPUI Kit editor in Rust for editing Kotlin, navigating Git and running Gradle tasks. Each window owns its project model. Terminals and builds launch on demand.
 
 See the [product specification](SPEC.md), [engineering instructions](AGENTS.md), [roadmap](ROADMAP.md) and [development log](docs/development.md) for current scope and verification status.
 
@@ -31,6 +31,9 @@ Use a disposable project for initial verification. There is no installer, signin
 | --- | --- |
 | Cmd+Shift+O or Cmd+P | Find a file by name, path or letters in order |
 | Cmd+Shift+P | Search and run a command |
+| Cmd+B / Option+F7 | Go to a Kotlin definition / find usages |
+| Cmd+Option+O / Cmd+J | Filter Kotlin project symbols / complete an identifier |
+| Cmd+0 | Toggle Build |
 | Cmd+\ | Split the editor or return to a single pane |
 | Cmd+Shift+F | Search the project for case-sensitive literal text, including unsaved editor contents |
 | Up / Down, Return, Escape | Choose a result, open it or dismiss the picker |
@@ -47,6 +50,18 @@ Use a disposable project for initial verification. There is no installer, signin
 File and text searches show up to 100 results. Up and Down wrap at the ends. Page Up and Page Down stop at the first or last match. Use a narrower query to refine matches. Search skips generated directories using the same rules as the explorer.
 
 Drag the right edge of Project or Git, or the top of Terminal. Double-click a divider to restore its default size. Each window remembers all three sizes until it closes. The terminal header shows columns × rows. Run `stty size` to check the shell's rows and columns.
+
+### Kotlin and Gradle
+
+Place the cursor on a name in a Kotlin file or script. **Go to Definition** jumps to a unique result. **Find Usages** [lists references](docs/screenshots/kotlin-usages.jpg). **Project Symbols** and **Complete Identifier** filter as you type. Return opens a location or [inserts a completion](docs/screenshots/member-candidate.jpg). Undo works normally. **Syntax Diagnostics** in Commands checks the active buffer and marks [parser errors](docs/screenshots/kotlin-syntax.jpg). These commands include unsaved edits. They use source declarations, lexical scope and simple receiver hints. Overloads, external libraries, generated code and source-set visibility can produce missing or ambiguous matches.
+
+Open the folder containing Gradle settings. Choose **Build** to inspect [modules, targets, variants and source sets](docs/screenshots/gradle-discovery.jpg). **Rescan** reads saved settings and build scripts without executing project code. Suggestions come from literal declarations and directories. Dynamic builds may need an explicit task. Select a suggestion or enter one task such as `:app:assembleDebug` or `:shared:jvmTest`. Save edits and choose **Run task**. Use the root `tasks` suggestion for Gradle's own listing.
+
+**Run tasks only in trusted projects.** Gradle runs project code with your account's permissions and may download tools and dependencies. Strand prefers an executable `gradlew` in the project, otherwise it searches for installed Gradle. Supply a compatible JDK and Android SDK as required by your build. Set `JAVA_HOME`, `ANDROID_HOME` and `PATH` when launching the executable from a shell, or configure the SDK in the project's local.properties.
+
+Drag the top of Build to resize it. **Output** streams the latest 1,000 lines and **Copy output** copies that history. **Problems** lists up to 256 file diagnostics. Click a [compiler message](docs/screenshots/gradle-diagnostic.jpg) to select its source. Save and rebuild if the file changed. Hide the panel to keep working or choose **Cancel build** to [stop the task](docs/screenshots/gradle-cancel.jpg). The next run replaces the previous output.
+
+Try [the Android and KMP sample](examples/trails/README.md) to run tests and package a debug APK.
 
 ### Tabs and breadcrumbs
 
@@ -128,5 +143,5 @@ The original Linux development build linked and its test suite passed. Tests cov
 
 - Text files only, UTF-8 up to 8 MiB. Symlinks and common generated directories are omitted. External changes are checked on save, with a remaining race between the final check and rename. Save replaces the file with a sibling temporary file and preserves Unix permissions. Extended metadata and hard-link identity are not retained. No autosave or crash recovery. Do not use this as your only copy.
 - One resizable PTY per window, plain text screen with 1,000 history lines. No full color, terminal selection or IME yet. Narrowing across a wide glyph may keep extra columns to preserve it.
-- Kotlin and Kotlin script syntax with Tree-sitter. No semantic language server, builds UI, TUI or persistent workspace daemon yet. The local adapter supports reviewed single-range edits and searches. It cannot run arbitrary commands. The sample is source-only. No Kotlin SDK is bundled.
+- Kotlin navigation uses Tree-sitter. Gradle provides compiler diagnostics on saved files. Full semantic language-server support and variant-aware Gradle sync remain open. Build execution is available on Unix. The local adapter supports reviewed single-range edits and searches. It cannot run builds. No Kotlin SDK is bundled.
 - Model construction time printed on launch excludes first paint. See [Mac measurements and proposed regression checks](docs/performance.md) and [native screenshots](docs/development.md).
