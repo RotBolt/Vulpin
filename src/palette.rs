@@ -79,6 +79,8 @@ impl Studio {
         }
         add("Git", "Repository History", "", Self::repo_history);
         add("View", "Toggle Terminal", "Option F12", Self::terminal);
+        #[cfg(unix)]
+        add("View", "Toggle Agents", "", |s, _, cx| s.toggle_agent(cx));
         add("View", "Toggle Project", "Cmd 1", |s, _, cx| {
             s.toggle_project(cx)
         });

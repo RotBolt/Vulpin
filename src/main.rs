@@ -1,3 +1,5 @@
+#[cfg(unix)]
+mod agent;
 mod changes;
 mod crumbs;
 mod diff;
@@ -52,6 +54,8 @@ struct Tab {
     _focus: Subscription,
 }
 struct Studio {
+    #[cfg(unix)]
+    agent: agent::Agent,
     project: Project,
     folders: HashMap<PathBuf, Vec<Entry>>,
     expanded: HashSet<PathBuf>,
@@ -91,6 +95,8 @@ impl Studio {
             me.update(cx, |s, cx| s.can_close(cx)).unwrap_or(true)
         });
         let mut s = Self {
+            #[cfg(unix)]
+            agent: agent::Agent::default(),
             project,
             folders: HashMap::new(),
             expanded: HashSet::new(),
@@ -846,6 +852,10 @@ impl Render for Studio {
                 )
                 .child(action("Open folder…").on_click(cx.listener(|s, _, _, cx| s.choose(cx))))
         });
+        #[cfg(unix)]
+        if self.agent.visible {
+            body = body.child(self.agent.panel(cx));
+        }
         if self.visible
             && let Some(t) = &mut self.shell
         {
@@ -934,6 +944,14 @@ impl Render for Studio {
                         action("Project").on_click(cx.listener(|s, _, _, cx| s.toggle_project(cx))),
                     )
                     .child(action("Git").on_click(cx.listener(|s, _, _, cx| s.toggle_git(cx))))
+                    .map(|bar| {
+                        #[cfg(unix)]
+                        let bar = bar.child(
+                            action(self.agent.label())
+                                .on_click(cx.listener(|s, _, _, cx| s.toggle_agent(cx))),
+                        );
+                        bar
+                    })
                     .child(
                         action("Terminal  ⌥F12")
                             .on_click(cx.listener(|s, _, w, cx| s.terminal(w, cx))),
