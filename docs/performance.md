@@ -110,6 +110,35 @@ Ran `target/desktop-bench --attach <pid> 3` on that window's process. The sample
 
 These idle samples exclude short-lived Git subprocesses that had already exited. Peak Git memory, long-run retention and input latency require separate measurements.
 
+## Matched accessibility runs · 2026-12-30
+
+On the same M1 Max, ran two signed release copies of the same executable with the opt-in workload in `a7e94b4`. Each launched a fresh RetentionLab, kept the small Partition.kt open, then opened and closed the same 948,908-byte [Large.kt](screenshots/retention-cycle.jpg) 16 times. The script samples the process tree with ps and the root's footprint and allocated malloc bytes with vmmap. Both runs had one process at every checkpoint. The AX column indicates GPUI's accessibility state.
+
+| Run | Closed cycles | Tree RSS (MiB) | Footprint (vmmap) | Live malloc (vmmap) |
+| --- | ---: | ---: | ---: | ---: |
+| [Control](measurements/retention-control.csv) | 0 | 115.828 | 72.2M | 12.7M |
+| Control | 1 | 192.359 | 96.1M | 13.3M |
+| Control | 3 | 193.219 | 71.9M | 13.2M |
+| Control | 16 | 194.188 | 72.8M | 13.1M |
+| [AX active](measurements/retention-ax.csv) | 0 | 117.688 | 73.2M | 13.2M |
+| AX active | 1 | 253.188 | 83.8M | 25.0M |
+| AX active | 3 | 292.625 | 123.1M | 36.1M |
+| AX active | 16 | 299.281 | 129.8M | 36.1M |
+
+All 32 weak editor handles expired. The control ended with 78.36 MiB more RSS and only 0.4M more live malloc. With accessibility active, live malloc grew by 22.9M and stayed at 36.1M from close 3 through 16 at vmmap precision. This agrees with the earlier AccessKit allocation trace. The experiment does not prove that every retained byte belongs to AccessKit or establish an upper bound for larger inputs. Accessibility remains enabled normally.
+
+Run from the checkout on macOS. The benchmark feature is excluded from normal builds.
+
+```sh
+cargo build --locked --release --features retention-bench
+python3 scripts/retention-bench.py > target/control.csv
+python3 scripts/retention-bench.py --ax > target/ax.csv
+```
+
+Leave the control untouched. For the second run, attach an accessibility client to the printed bundle ID within 180 seconds. Computer Use exposed the large source text in this run. The harness checks the requested AX state, allows 1.2 seconds to open and one second to settle after close, and waits for a sampler acknowledgement. A preliminary background run switched model state without showing the large editor. Both reported runs explicitly call GPUI draw before closing and while sampling so the editor layout runs even under frame throttling. These measurements do not establish frame latency.
+
+In a separate release trial after staging a resolution and accepting an unsaved edit, `target/desktop-bench --attach <pid> 3` observed one process, 118.531 MiB tree RSS in all three samples and 1.806%, 0.902%, 0.900% CPU. Git and Agents were open, sharing was enabled and no external request was in flight. This excludes the short-lived standalone Python client.
+
 ## Remaining measurements
 
 | Workload | Measure |

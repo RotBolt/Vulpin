@@ -2,6 +2,15 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2026-12-30 · Conflict resolution, memory retention and live agent review
+
+- Started at `1d9f19f`. Added the Git service in `4904c48`, conflict review in `501c13a`, the native retention workload in `a7e94b4`, local adapter and client in `75f1aaa` and live review in `30a8f6e`. Serde, serde_json and tempfile became direct optional dependencies using the already locked versions, all MIT or Apache-2.0.
+- Used Computer Use with signed release copies and a disposable merge in MergeLab. [Compared stages](screenshots/merge-review.jpg), [kept both comments](screenshots/merge-both.jpg) and checked the [unsaved guard](screenshots/merge-guard.jpg). Staged Notes.md externally during saved review. Strand [refused the stale index](screenshots/merge-stale.jpg). Git still listed all three conflict stages and the staged note. A fresh review staged exactly `b116a2eb9089f2bbcb5d02c23db6aa1b52553bc1`. Compared the index blob with the saved file, checked no unmerged paths remained and ran the Kotlin exercise. Checks passed with output `2, 1, 4, 4, 4, 8`.
+- Ran [two matched 16-cycle trials](performance.md#matched-accessibility-runs--2026-12-30). All weak editor handles expired. With accessibility active, live allocations reached 36.1M by close 3 and held there through close 16. The control finished at 13.1M. The retained allocation remains unresolved.
+- The [standalone client](adapter.md) read the unsaved line 3 selection at bytes 18–63 and cursor 18. Search matched the unsaved comment while Git returned the staged patch. Edited the line after [submission](screenshots/agent-review.jpg) and verified [stale refusal](screenshots/agent-stale.jpg). Rejected a second proposal, accepted a third and confirmed no disk change until Cmd+S. Verified undo and redo.
+- A scan refused the main checkout. In a Strand-managed linked worktree, cancelled a search across 4,601 generated files and restarted successfully. Compared the client's results with [Recent](screenshots/agent-history.jpg), undid the test edit, removed the generated search load and checked a clean worktree. All test sockets disappeared after stopping sharing. Closed the test windows.
+- Passed formatting, locked all-target Clippy with warnings denied including the benchmark feature, 57 library and 18 desktop tests including the ignored large-project case, locked debug build, mac-check release build and strict codesign verification. No push. See the [next checks](../ROADMAP.md#next-checks) for remaining conflict types, accessibility capacity and client isolation.
+
 ## 2026-12-30 · Repository history, blame and editor navigation
 
 - Started at `b2fe88b`. Added Git queries in `5bd5dfe`, tab navigation and breadcrumbs in `8a5d346` and desktop history and blame in `b209459`. No dependency changes.

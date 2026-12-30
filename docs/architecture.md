@@ -6,6 +6,8 @@
 | --- | --- |
 | [src/lib.rs](../src/lib.rs) | Standard-library project model. Canonical root, relative paths, directory enumeration, UTF-8 reads, exclusive creation, conflict-aware saves and extension-based language selection. |
 | [src/buffer.rs](../src/buffer.rs) | Process-local buffer identity, revision-checked edit callbacks, pending save ownership and reconciliation. |
+| [src/adapter.rs](../src/adapter.rs) | Opt-in Unix socket, versioned input, project and Git queries. [Agent panel](../src/agent.rs) owns snapshots, human review, worktree scans and recent outcomes. |
+| [src/resolve.rs](../src/resolve.rs) | Conflict preview, live editor handoff and staging through [Git conflict operations](../src/git/conflicts.rs). |
 | [src/navigation.rs](../src/navigation.rs) | Cancellable path ranking and literal search. Live snapshots shadow files, including deleted files still open in the editor. |
 | [src/git.rs](../src/git.rs) | Git porcelain v2 status, index updates, [hunks](../src/git/hunks.rs), [commits](../src/git/commits.rs), [local branches](../src/git/branches.rs) and [worktrees](../src/git/trees.rs) at an explicit root. |
 | [src/repository.rs](../src/repository.rs) | Full-window review and branch controls, background repository jobs, open-window guards and tab reconciliation. |
@@ -51,6 +53,18 @@ Branch switching checks open windows and live tabs, including pending saves. The
 
 Managed worktrees have a path receipt in their private Git directory. Cleanup checks window roots in the same process and revalidates the receipt, path, branch and commit. It locks the linked index, checks tracked flags and status including ignored files, then calls Git without force. The branch remains. A separate process or external writer can race these checks. Git filters and checkout hooks can run during normal operations, so projects must be trusted. Forced termination may leave a lock file.
 
+## Resolving conflicts
+
+For UU and AA records the worker reads the two unmerged blobs by object ID and captures the working text and index identity. The marker parser handles ordinary and diff3 blocks with byte ranges. Side choices preserve text outside the selected block. Three virtual lists show the two stages and result. Opening a draft in a live tab checks the saved snapshot and actual editor contents. The ordinary save path protects against an external write.
+
+Staging requires a fresh review of a marker-free saved result. Under the index lock the worker repeats the review, updates a temporary index and checks the stage-zero path, mode and blob bytes before publication. Changed disk metadata or index identity invalidates the review. The working file stays untouched by staging. Git owns merge and rebase completion.
+
+## Local agent sessions
+
+The [v1 protocol](adapter.md) uses one socket worker per enabled window. Only a one-element channel connects the worker to the window. GPUI lends immutable rope clones for searches and snapshots. The worker handles serialization, directory reads and Git operations. Worktree scans run on the background executor, check cancellation during traversal and return only if the task ID still matches. Stopping sharing drops the receiver and window-owned state. An in-flight read can take time to finish.
+
+A proposal consumes the last snapshot token for that session. The window keeps the buffer instance, revision and rope together. Before applying the edit it checks all three, the bound proposal ID and any active IME composition. The accepted replacement uses the editor's undo-aware range operation. The adapter retains no direct save or stage authority. The socket is accessible to local processes running under the same account.
+
 ## File lifecycle
 
 1. A tab holds the last successfully read or saved text plus the live editor state. A change marks the tab dirty and advances its revision. A close request guards dirty or saving tabs.
@@ -62,6 +76,4 @@ The comparison and rename are separate operations. A concurrent writer can still
 
 ## Evolution
 
-Keep a single authoritative live editor buffer. The in-process edit guard rejects stale and reopened buffers. A future adapter must bind that identity to its workspace and client session and enforce review before accepting edits.
-
-Transport, cross-process identity, Kotlin backend and Compose renderer remain open. Keep builds, language services and rendering workers lazy, cancellable and scoped to the correct worktree.
+Per-client identity, multi-file transactions, Kotlin backend and Compose renderer remain open. Keep builds, language services and rendering workers lazy, cancellable and scoped to the correct worktree.

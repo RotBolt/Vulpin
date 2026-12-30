@@ -78,7 +78,15 @@ Blame accepts regular UTF-8 files up to 512 KiB, 10,000 lines and 4,096 bytes pe
 
 Open a trusted Git checkout or linked worktree at its root and press Cmd+9. Click a file name to open it. Use **Stage** or **Unstage** for a whole file. On modified text files, choose **Hunks** to review and stage or unstage an individual hunk. Check the result with `git diff --cached`. Unstaging leaves working files intact.
 
-Save the affected tabs first. Git refreshes after saves while visible and after index operations. Click **Refresh** after external changes. The panel shows the first 200 paths. Whole-file actions are unavailable on partially staged files. Review conflicts, overlapping or index-only edits, links and submodules in Git. Inline review accepts UTF-8 diffs up to 64 KiB, 400 lines and 2,048 bytes per line per comparison, without mode changes.
+Save the affected tabs first. Git refreshes after saves while visible and after index operations. Click **Refresh** after external changes. The panel shows the first 200 paths. Whole-file actions are unavailable on partially staged files. Review overlapping or index-only edits, links and submodules in Git. Inline review accepts UTF-8 diffs up to 64 KiB, 400 lines and 2,048 bytes per line per comparison, without mode changes.
+
+### Resolve Git conflicts
+
+1. Open Git with Cmd+9 and choose **Resolve** beside a conflicted file. Save any edits first. The [upper panes](docs/screenshots/merge-review.jpg) show Git stages 2 and 3. The result below starts with the saved working file.
+2. Choose **Use ours**, **Use theirs** or **Use both** for the highlighted block. Previous and Next navigate remaining blocks. **Reset preview** restores the saved version. Escape leaves the preview without writing.
+3. Choose **Open in editor**, finish any manual edits and save with Cmd+S. Return to **Resolve**, review the saved text and choose **Stage resolution**. If Git or the file changed meanwhile, refresh and review again. Finish the merge or rebase in Git.
+
+Strand handles same-mode regular UTF-8 files with both-modified or both-added conflicts, up to 128 KiB, 4,096 lines and 4,096 bytes per line. Use Git for deletion or rename conflicts, shorter custom markers, binary files or filters that change the staged bytes. During rebase, check the actual stage contents before choosing a side.
 
 ### Commit reviewed changes
 
@@ -94,6 +102,18 @@ To keep working on two branches, enter a new branch name and choose **Create wor
 
 To retire a managed checkout, stop any jobs there and close its windows. From another checkout, choose **Remove…** and confirm **Remove checkout**. Strand keeps the branch and commits. It refuses dirty, locked or detached checkouts and checks for ignored files such as build output. The open-window check covers one Strand process. Close other apps using the checkout before removal.
 
+### Connect a local agent
+
+Choose **Agents** in the bottom bar, then **Enable sharing** and **Copy path**. The adapter is off by default. While enabled, programs running under your account can read this project and unsaved buffers. Enable it only for trusted work. **Hide** collapses the panel. **Stop sharing** ends the session.
+
+From the Strand checkout, read the open tabs and current buffer with the bundled Python client.
+
+    socket="$(pbpaste)"
+    python3 scripts/strand-agent.py "$socket" '{"op":"workspace"}'
+    python3 scripts/strand-agent.py "$socket" '{"op":"snapshot"}'
+
+Review [proposed edits](docs/screenshots/agent-review.jpg) in Strand. **Accept edit** changes the live buffer. Cmd+Z undoes it and Cmd+S writes it to disk. **Reject** leaves the buffer alone. **Recent** shows the last eight outcomes. See the [v1 client guide](docs/adapter.md) for revision checks, search, Git inspection and cancellable worktree scans.
+
 ## Verification
 
     cargo fmt --check
@@ -108,5 +128,5 @@ The original Linux development build linked and its test suite passed. Tests cov
 
 - Text files only, UTF-8 up to 8 MiB. Symlinks and common generated directories are omitted. External changes are checked on save, with a remaining race between the final check and rename. Save replaces the file with a sibling temporary file and preserves Unix permissions. Extended metadata and hard-link identity are not retained. No autosave or crash recovery. Do not use this as your only copy.
 - One resizable PTY per window, plain text screen with 1,000 history lines. No full color, terminal selection or IME yet. Narrowing across a wide glyph may keep extra columns to preserve it.
-- Kotlin and Kotlin script syntax with Tree-sitter. No semantic language server, builds UI, agents, TUI or persistent workspace daemon yet. The sample is source-only. No Kotlin SDK is bundled.
+- Kotlin and Kotlin script syntax with Tree-sitter. No semantic language server, builds UI, TUI or persistent workspace daemon yet. The local adapter supports reviewed single-range edits and searches. It cannot run arbitrary commands. The sample is source-only. No Kotlin SDK is bundled.
 - Model construction time printed on launch excludes first paint. See [Mac measurements and proposed regression checks](docs/performance.md) and [native screenshots](docs/development.md).
