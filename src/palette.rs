@@ -1,6 +1,9 @@
 //! One short-lived GPUI Kit command list per invocation. The component owns
 //! filtering, selection, accessibility, scrolling and keyboard navigation.
 use super::*;
+use strand::kotlin::Query;
+#[path = "intelligence.rs"]
+mod intelligence;
 use gpui_kit::component::{
     IndexPath,
     command::{Command, CommandItem, CommandState},
@@ -14,6 +17,7 @@ struct Entry {
 }
 
 pub(super) struct Palette {
+    kotlin: Option<intelligence::Lookup>,
     state: Entity<CommandState>,
     entries: Vec<Entry>,
 }
@@ -27,6 +31,7 @@ impl Studio {
         let state = cx.new(|cx| CommandState::new(w, cx));
         state.update(cx, |p, cx| p.focus(w, cx));
         self.palette = Some(Palette {
+            kotlin: None,
             state,
             entries: self.commands(),
         });
@@ -73,12 +78,35 @@ impl Studio {
             add("Git", "File History", "", Self::file_history);
             add("Git", "File Diff", "", Self::file_diff);
             add("Git", "Git Blame", "", Self::blame);
+            if language(self.tabs[self.active].buffer.path()) == "kotlin" {
+                add("Kotlin", "Go to Definition", "Cmd B", |s, w, cx| {
+                    s.kotlin(Query::Definition, w, cx)
+                });
+                add("Kotlin", "Find Usages", "Option F7", |s, w, cx| {
+                    s.kotlin(Query::Usages, w, cx)
+                });
+                add("Kotlin", "Project Symbols", "Cmd Option O", |s, w, cx| {
+                    s.kotlin(Query::Symbols, w, cx)
+                });
+                add("Kotlin", "Complete Identifier", "Cmd J", |s, w, cx| {
+                    s.kotlin(Query::Completion, w, cx)
+                });
+                add("Kotlin", "Syntax Diagnostics", "", |s, w, cx| {
+                    s.kotlin(Query::Diagnostics, w, cx)
+                });
+            }
         }
         if !self.closed.is_empty() {
             add("File", "Reopen Closed Tab", "Cmd Shift T", Self::reopen);
         }
         add("Git", "Repository History", "", Self::repo_history);
         add("View", "Toggle Terminal", "Option F12", Self::terminal);
+        #[cfg(unix)]
+        add("Gradle", "Toggle Build", "Cmd 0", Self::toggle_build);
+        #[cfg(unix)]
+        if self.builds.busy() {
+            add("Gradle", "Cancel Build", "", |s, _, cx| s.cancel_build(cx));
+        }
         #[cfg(unix)]
         add("View", "Toggle Agents", "", |s, _, cx| s.toggle_agent(cx));
         add("View", "Toggle Project", "Cmd 1", |s, _, cx| {
@@ -132,6 +160,9 @@ impl Studio {
 
 impl Palette {
     pub(super) fn render(&self, cx: &Context<Studio>) -> Div {
+        if let Some(lookup) = &self.kotlin {
+            return lookup.render(&self.state, cx);
+        }
         // Confirmation is deferred by the component. Its index names the
         // original unfiltered row and is valid only for this palette.
         let id = self.state.entity_id();

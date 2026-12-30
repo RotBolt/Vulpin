@@ -1,5 +1,7 @@
 #[cfg(unix)]
 mod agent;
+#[cfg(unix)]
+mod builds;
 mod changes;
 mod crumbs;
 mod diff;
@@ -55,6 +57,8 @@ struct Tab {
 }
 struct Studio {
     #[cfg(unix)]
+    builds: builds::Builds,
+    #[cfg(unix)]
     agent: agent::Agent,
     project: Project,
     folders: HashMap<PathBuf, Vec<Entry>>,
@@ -96,6 +100,8 @@ impl Studio {
         });
         let mut s = Self {
             #[cfg(unix)]
+            builds: builds::Builds::default(),
+            #[cfg(unix)]
             agent: agent::Agent::default(),
             project,
             folders: HashMap::new(),
@@ -133,6 +139,12 @@ impl Studio {
         s
     }
     fn can_close(&mut self, cx: &mut Context<Self>) -> bool {
+        #[cfg(unix)]
+        if self.builds.busy() {
+            self.status = "Cancel the Gradle task or wait for it to finish".into();
+            cx.notify();
+            return false;
+        }
         self.status =
             if self.changes.updating_index || self.repository.as_ref().is_some_and(|r| r.busy) {
                 "Wait for the Git operation to finish".into()
@@ -533,6 +545,10 @@ impl Studio {
             }
         }
         self.visible = true;
+        #[cfg(unix)]
+        {
+            self.builds.visible = false;
+        }
         self.term_focus.focus(w, cx);
         cx.notify()
     }
@@ -604,11 +620,18 @@ impl Studio {
             }
         } else if k.key == "f12" && m.alt {
             self.terminal(w, cx)
+        } else if k.key == "f7" && m.alt {
+            self.kotlin(strand::kotlin::Query::Usages, w, cx)
         } else if k.key == "tab" && m.control && !self.tabs.is_empty() {
             self.last_tab(w, cx)
         } else if command {
             match k.key.as_str() {
                 "e" => self.show_picker(Mode::Tabs, w, cx),
+                #[cfg(unix)]
+                "0" => self.toggle_build(w, cx),
+                "b" => self.kotlin(strand::kotlin::Query::Definition, w, cx),
+                "j" => self.kotlin(strand::kotlin::Query::Completion, w, cx),
+                "o" if m.alt => self.kotlin(strand::kotlin::Query::Symbols, w, cx),
                 "t" if m.shift => self.reopen(w, cx),
                 "left" | "right" if m.alt && self.show_project => self.step_panel(&k.key, w, cx),
                 "up" | "down" if m.alt && self.visible => self.step_panel(&k.key, w, cx),
@@ -853,7 +876,12 @@ impl Render for Studio {
                 .child(action("Open folder…").on_click(cx.listener(|s, _, _, cx| s.choose(cx))))
         });
         #[cfg(unix)]
-        if self.agent.visible {
+        if self.builds.visible {
+            body = body.child(
+                self.builds
+                    .panel(self.panels.extent(Panel::Terminal, viewport), cx),
+            );
+        } else if self.agent.visible {
             body = body.child(self.agent.panel(cx));
         }
         if self.visible
@@ -946,10 +974,15 @@ impl Render for Studio {
                     .child(action("Git").on_click(cx.listener(|s, _, _, cx| s.toggle_git(cx))))
                     .map(|bar| {
                         #[cfg(unix)]
-                        let bar = bar.child(
-                            action(self.agent.label())
-                                .on_click(cx.listener(|s, _, _, cx| s.toggle_agent(cx))),
-                        );
+                        let bar = bar
+                            .child(
+                                action(self.builds.label())
+                                    .on_click(cx.listener(|s, _, w, cx| s.toggle_build(w, cx))),
+                            )
+                            .child(
+                                action(self.agent.label())
+                                    .on_click(cx.listener(|s, _, _, cx| s.toggle_agent(cx))),
+                            );
                         bar
                     })
                     .child(

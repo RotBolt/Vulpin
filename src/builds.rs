@@ -1,0 +1,758 @@
+//! Per-window Gradle task selection, output and compiler locations.
+use super::*;
+use gpui_kit::component::scroll::Scrollbar;
+use gpui_kit::{
+    base::input::{Diagnostic as Marker, DiagnosticSeverity, RopeExt},
+    component::input::{Input, InputState},
+};
+use std::{
+    collections::VecDeque,
+    io,
+    ops::Range,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, SystemTime},
+};
+use strand::{
+    build::{BuildEvent, BuildResult, Diagnostic, Severity},
+    gradle::GradleProject,
+};
+
+const MAX_LOG: usize = 1000;
+const MAX_PROBLEMS: usize = 256;
+const SUCCESS: u32 = 0x92d9a6;
+const FAILURE: u32 = 0xff9f95;
+
+#[derive(Default, Clone, Copy, PartialEq)]
+enum Page {
+    #[default]
+    Project,
+    Output,
+    Problems,
+}
+
+#[derive(Default)]
+pub(super) struct Builds {
+    pub visible: bool,
+    input: Option<Entity<InputState>>,
+    loading: bool,
+    model: Option<GradleProject>,
+    note: String,
+    page: Page,
+    cancel: Option<Arc<AtomicBool>>,
+    log: VecDeque<String>,
+    scroll: UniformListScrollHandle,
+    problems: Vec<Diagnostic>,
+    omitted: usize,
+    summary: String,
+    color: u32,
+    started: Option<SystemTime>,
+}
+
+impl Drop for Builds {
+    fn drop(&mut self) {
+        if let Some(flag) = &self.cancel {
+            flag.store(true, Ordering::Release)
+        }
+    }
+}
+
+enum Message {
+    Output(BuildEvent),
+    Done(io::Result<BuildResult>),
+}
+
+impl Studio {
+    pub(super) fn toggle_build(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.select(self.active, w, cx);
+        self.builds.visible = !self.builds.visible;
+        if self.builds.visible {
+            self.visible = false;
+            self.agent.visible = false;
+            if self.builds.input.is_none() {
+                self.builds.input = Some(cx.new(|cx| {
+                    InputState::new(w, cx)
+                        .placeholder("Gradle task")
+                        .default_value("build")
+                }));
+                self.discover(cx);
+            }
+        }
+        cx.notify();
+    }
+
+    fn discover(&mut self, cx: &mut Context<Self>) {
+        if self.builds.loading || self.builds.busy() {
+            return;
+        }
+        self.builds.loading = true;
+        self.builds.page = Page::Project;
+        self.builds.note = "Reading Gradle files…".into();
+        let p = self.project.clone();
+        let generation = self.scan_generation;
+        let job = cx
+            .background_executor()
+            .spawn(async move { p.discover_gradle() });
+        cx.spawn(async move |me, cx| {
+            let result = job.await;
+            let _ = me.update(cx, |s, cx| {
+                if s.scan_generation != generation {
+                    return;
+                }
+                let b = &mut s.builds;
+                b.loading = false;
+                b.model = None;
+                b.note = match result {
+                    Ok(Some(model)) => {
+                        let tool = if model.wrapper { "./gradlew" } else { "gradle" };
+                        let note = format!(
+                            "{}   ·   {tool}   ·   Suggested tasks from saved files",
+                            model.name
+                        );
+                        b.model = Some(model);
+                        note
+                    }
+                    Ok(None) => {
+                        "Open a folder with settings.gradle or build.gradle (.kts supported)".into()
+                    }
+                    Err(e) => e.to_string(),
+                };
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn cancel_build(&mut self, cx: &mut Context<Self>) {
+        if let Some(cancel) = &self.builds.cancel {
+            cancel.store(true, Ordering::Release);
+            self.builds.summary = "Cancelling…".into();
+            cx.notify();
+        }
+    }
+
+    fn run_build(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.builds.busy() || self.builds.loading || self.builds.model.is_none() {
+            return;
+        }
+        if self.tabs.iter().any(|t| {
+            t.buffer
+                .saved_text()
+                .is_none_or(|text| t.state.read(cx).text() != text)
+        }) {
+            self.status = "Save modified files before running Gradle".into();
+            cx.notify();
+            return;
+        }
+        self.select(self.active, w, cx);
+        let b = &mut self.builds;
+        let Some(input) = &b.input else { return };
+        let task = input.read(cx).text().to_string().trim().to_owned();
+        let flag = Arc::new(AtomicBool::new(false));
+        b.page = Page::Output;
+        b.log.clear();
+        b.scroll = UniformListScrollHandle::new();
+        b.problems.clear();
+        b.omitted = 0;
+        b.started = Some(SystemTime::now());
+        b.summary = format!("Running   {task}");
+        b.color = BLUE;
+        b.cancel = Some(flag.clone());
+        for tab in &self.tabs {
+            tab.state.update(cx, |e, cx| {
+                if let Some(d) = e.diagnostics_mut() {
+                    d.clear();
+                    cx.notify()
+                }
+            });
+        }
+        let p = self.project.clone();
+        let (tx, rx) = async_channel::bounded(128);
+        let start = Instant::now();
+        // Backpressure on a dedicated thread never blocks the UI executor.
+        let name = task.clone();
+        let worker = std::thread::Builder::new()
+            .name("strand-gradle".into())
+            .spawn(move || {
+                let result = p.run_gradle(&name, &flag, |event| {
+                    if !flag.load(Ordering::Relaxed) {
+                        let _ = tx.send_blocking(Message::Output(event));
+                    }
+                });
+                let _ = tx.send_blocking(Message::Done(result));
+            });
+        if let Err(e) = worker {
+            b.finish(Err(e), &task, start);
+        } else {
+            cx.spawn(async move |me, cx| {
+                loop {
+                    let first = rx.recv().await;
+                    let mut done = false;
+                    if me
+                        .update(cx, |s, cx| {
+                            let b = &mut s.builds;
+                            let mut next = Some(first.unwrap_or_else(|_| {
+                                Message::Done(Err(io::Error::other("Build worker stopped")))
+                            }));
+                            for _ in 0..128 {
+                                match next.take().or_else(|| rx.try_recv().ok()) {
+                                    Some(Message::Output(event)) => b.record(event),
+                                    Some(Message::Done(result)) => {
+                                        b.finish(result, &task, start);
+                                        done = true;
+                                        break;
+                                    }
+                                    None => break,
+                                }
+                            }
+                            if let Some(i) = b.log.len().checked_sub(1) {
+                                b.scroll.scroll_to_item(i, ScrollStrategy::Bottom);
+                            }
+                            if done || b.visible {
+                                cx.notify();
+                            }
+                        })
+                        .is_err()
+                        || done
+                    {
+                        break;
+                    }
+                    cx.background_executor()
+                        .timer(Duration::from_millis(16))
+                        .await;
+                }
+            })
+            .detach();
+        }
+        cx.notify()
+    }
+
+    fn jump_problem(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(d) = self.builds.problems.get(i).cloned() else {
+            return;
+        };
+        let Some(started) = self.builds.started else {
+            return;
+        };
+        let p = self.project.clone();
+        self.open_request += 1;
+        let request = self.open_request;
+        let task = cx.background_executor().spawn(async move {
+            let file = p.read(&d.path)?;
+            if std::fs::metadata(p.0.join(&d.path))?.modified()? > started {
+                return Err(io::Error::other(
+                    "File changed since build · rebuild for a fresh location",
+                ));
+            }
+            let offset = d
+                .offset(&file.saved)
+                .ok_or_else(|| io::Error::other("Compiler location is out of date"))?;
+            let range = diagnostic_span(&file.saved, offset);
+            Ok((file, range, d))
+        });
+        cx.spawn_in(w, async move |me, cx| {
+            let result = task.await;
+            let _ = me.update_in(cx, |s, w, cx| {
+                if s.open_request != request || s.builds.started != Some(started) {
+                    return;
+                }
+                let (file, range, d) = match result {
+                    Ok(location) => location,
+                    Err(e) => {
+                        s.status = e.to_string();
+                        cx.notify();
+                        return;
+                    }
+                };
+                if s.tabs.iter().any(|t| {
+                    t.buffer.path() == file.path && t.state.read(cx).text() != file.saved.as_str()
+                }) {
+                    s.status = "Editor differs from the build · save and rebuild".into();
+                    cx.notify();
+                    return;
+                }
+                s.mount(file, w, cx);
+                s.tabs[s.active].state.update(cx, |e, cx| {
+                    let text = e.text();
+                    let span =
+                        text.offset_to_position(range.start)..text.offset_to_position(range.end);
+                    e.set_selected_range(range, cx);
+                    if let Some(set) = e.diagnostics_mut() {
+                        set.clear();
+                        set.push(
+                            Marker::new(span, d.message.clone())
+                                .with_source("Gradle")
+                                .with_severity(if d.severity == Severity::Error {
+                                    DiagnosticSeverity::Error
+                                } else {
+                                    DiagnosticSeverity::Warning
+                                }),
+                        );
+                    }
+                    cx.notify();
+                });
+                s.status = format!("{}:{}:{}   {}", name(&d.path), d.line, d.column, d.message);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+}
+
+impl Builds {
+    pub(super) fn busy(&self) -> bool {
+        self.cancel.is_some()
+    }
+    pub(super) fn label(&self) -> &'static str {
+        if self.busy() {
+            "Build  •"
+        } else if self.color == FAILURE {
+            "Build  !"
+        } else {
+            "Build"
+        }
+    }
+    fn record(&mut self, event: BuildEvent) {
+        match event {
+            BuildEvent::Line(line) => {
+                if self.log.len() == MAX_LOG {
+                    self.log.pop_front();
+                }
+                self.log.push_back(line);
+            }
+            BuildEvent::Diagnostic(d) => {
+                if self.problems.len() < MAX_PROBLEMS {
+                    self.problems.push(d)
+                } else {
+                    self.omitted += 1;
+                }
+            }
+        }
+    }
+
+    fn finish(&mut self, result: io::Result<BuildResult>, task: &str, start: Instant) {
+        self.cancel = None;
+        let (label, color) = match result {
+            Ok(r) if r.cancelled => ("Cancelled", DIM),
+            Ok(r) if r.success => ("Succeeded", SUCCESS),
+            Ok(_) => ("Failed", FAILURE),
+            Err(error) => {
+                self.record(BuildEvent::Line(error.to_string()));
+                ("Failed", FAILURE)
+            }
+        };
+        self.color = color;
+        self.summary = format!(
+            "{label}   ·   {:.1}s   ·   {task}",
+            start.elapsed().as_secs_f32()
+        );
+        if color == FAILURE && !self.problems.is_empty() {
+            self.page = Page::Problems;
+        }
+    }
+}
+
+impl Builds {
+    pub(super) fn panel(&self, height: Pixels, cx: &Context<Studio>) -> Div {
+        let mut bar = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .h(px(42.))
+            .flex_shrink_0()
+            .px_3()
+            .bg(rgb(PANEL))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child("Gradle"));
+        for (label, page) in [
+            ("Project tasks", Page::Project),
+            ("Output", Page::Output),
+            ("Problems", Page::Problems),
+        ] {
+            bar = bar.child(
+                action(label)
+                    .when(self.page == page, |d| d.bg(rgb(0x324561)))
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        s.builds.page = page;
+                        cx.notify();
+                    })),
+            );
+        }
+        bar = bar
+            .child(
+                div()
+                    .text_color(rgb(if self.problems.is_empty() {
+                        DIM
+                    } else {
+                        FAILURE
+                    }))
+                    .child(format!(
+                        "{}{}",
+                        self.problems.len(),
+                        if self.omitted > 0 { "+" } else { "" }
+                    )),
+            )
+            .child(div().flex_1());
+        if self.busy() {
+            bar = bar.child(
+                action("Cancel build")
+                    .text_color(rgb(FAILURE))
+                    .on_click(cx.listener(|s, _, _, cx| s.cancel_build(cx))),
+            );
+        } else {
+            if let Some(input) = &self.input
+                && self.model.is_some()
+                && !self.loading
+            {
+                bar = bar
+                    .child(div().min_w_0().w(px(220.)).child(Input::new(input)))
+                    .child(
+                        action("Run task")
+                            .bg(rgb(0x324561))
+                            .on_click(cx.listener(|s, _, w, cx| s.run_build(w, cx))),
+                    );
+            }
+            bar = bar.child(action("Rescan").on_click(cx.listener(|s, _, _, cx| s.discover(cx))));
+        }
+        bar = bar.child(action("Hide").on_click(cx.listener(|s, _, w, cx| s.toggle_build(w, cx))));
+        let mut root = div()
+            .relative()
+            .h(height)
+            .flex_shrink_0()
+            .flex()
+            .flex_col()
+            .bg(rgb(0x171a20))
+            .border_t_1()
+            .border_color(rgb(EDGE))
+            .overflow_hidden()
+            .child(bar);
+        let mut line = div()
+            .h(px(26.))
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .px_3()
+            .gap_3()
+            .text_size(px(12.));
+        if self.page == Page::Project {
+            line = line.child(
+                div()
+                    .text_color(rgb(BLUE))
+                    .truncate()
+                    .child(self.note.clone()),
+            );
+        } else {
+            line = line.child(
+                div()
+                    .text_color(rgb(self.color))
+                    .truncate()
+                    .child(self.summary.clone()),
+            );
+        }
+        line = line.child(div().flex_1());
+        if self.page == Page::Output && !self.log.is_empty() {
+            line = line.child(action("Copy output").on_click(cx.listener(|s, _, _, cx| {
+                let lines = s
+                    .builds
+                    .log
+                    .iter()
+                    .map(String::as_str)
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                cx.write_to_clipboard(ClipboardItem::new_string(lines));
+                s.status = "Copied retained Gradle output".into();
+                cx.notify();
+            })));
+        }
+        line = line.child(
+            div()
+                .text_color(rgb(DIM))
+                .truncate()
+                .child("Run tasks only in trusted projects"),
+        );
+        root = root.child(line);
+        let body = div().flex_1().min_h_0().overflow_hidden();
+        root = root.child(match self.page {
+            Page::Project => {
+                let mut list = div().id("gradle-modules").size_full().overflow_y_scroll();
+                if let Some(model) = &self.model {
+                    for note in &model.warnings {
+                        list =
+                            list.child(div().px_3().text_color(rgb(FAILURE)).child(note.clone()));
+                    }
+                    for (i, m) in model.modules.iter().enumerate() {
+                        let mut row = div().flex().items_center().gap_2().px_3().h(px(26.)).child(
+                            div()
+                                .text_color(rgb(BLUE))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(if m.path == ":" {
+                                    "Root".to_owned()
+                                } else {
+                                    m.path.clone()
+                                }),
+                        );
+                        let details = [
+                            m.targets.join(", "),
+                            m.variants.join(", "),
+                            m.source_sets.join(", "),
+                        ]
+                        .into_iter()
+                        .filter(|s| !s.is_empty())
+                        .collect::<Vec<_>>()
+                        .join("    /    ");
+                        row = row.child(
+                            div()
+                                .flex_1()
+                                .truncate()
+                                .text_color(rgb(DIM))
+                                .child(details),
+                        );
+                        if let Some(path) = m.build_file.clone() {
+                            row = row.child(
+                                div()
+                                    .id(("gradle-script", i))
+                                    .cursor_pointer()
+                                    .text_color(rgb(DIM))
+                                    .hover(|d| d.text_color(rgb(BLUE)))
+                                    .child(name(&path))
+                                    .on_click(
+                                        cx.listener(move |s, _, w, cx| s.open(path.clone(), w, cx)),
+                                    ),
+                            );
+                        }
+                        let mut choices = div()
+                            .id(("gradle-tasks", i))
+                            .flex()
+                            .items_center()
+                            .px_3()
+                            .gap_2()
+                            .h(px(26.))
+                            .overflow_x_scroll();
+                        for (j, task) in m.tasks.iter().enumerate() {
+                            let selector = task.clone();
+                            choices = choices.child(
+                                div()
+                                    .id(("task", i * 1024 + j))
+                                    .flex_shrink_0()
+                                    .whitespace_nowrap()
+                                    .cursor_pointer()
+                                    .px_2()
+                                    .rounded_sm()
+                                    .hover(|d| d.bg(rgb(EDGE)))
+                                    .child(task.rsplit(':').next().unwrap().to_owned())
+                                    .on_click(cx.listener(move |s, _, w, cx| {
+                                        if let Some(input) = &s.builds.input
+                                            && !s.builds.busy()
+                                        {
+                                            input.update(cx, |e, cx| {
+                                                e.set_value(selector.clone(), w, cx)
+                                            });
+                                            cx.notify();
+                                        }
+                                    })),
+                            );
+                        }
+                        list = list.child(
+                            div()
+                                .border_b_1()
+                                .border_color(rgb(EDGE))
+                                .child(row)
+                                .child(choices),
+                        );
+                    }
+                }
+                body.child(list)
+            }
+            Page::Output if !self.log.is_empty() => body
+                .relative()
+                .child(
+                    uniform_list(
+                        "gradle-output",
+                        self.log.len(),
+                        cx.processor(|s, range: Range<usize>, _, _| {
+                            range
+                                .filter_map(|i| s.builds.log.get(i))
+                                .map(|line| {
+                                    let color = if line.starts_with("e:")
+                                        || line.starts_with("BUILD FAILED")
+                                    {
+                                        FAILURE
+                                    } else if line.starts_with("BUILD SUCCESSFUL") {
+                                        SUCCESS
+                                    } else if line.starts_with("> Task") {
+                                        BLUE
+                                    } else {
+                                        INK
+                                    };
+                                    div()
+                                        .px_3()
+                                        .h(px(20.))
+                                        .font_family(panels::MONO)
+                                        .text_size(px(12.))
+                                        .text_color(rgb(color))
+                                        .whitespace_nowrap()
+                                        .child(line.clone())
+                                })
+                                .collect()
+                        }),
+                    )
+                    .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
+                    .with_width_from_item(
+                        self.log
+                            .iter()
+                            .enumerate()
+                            .max_by_key(|(_, line)| line.len())
+                            .map(|(i, _)| i),
+                    )
+                    .track_scroll(&self.scroll)
+                    .size_full(),
+                )
+                .child(Scrollbar::horizontal(&self.scroll).viewport_from_layout())
+                .child(Scrollbar::vertical(&self.scroll).viewport_from_layout()),
+            Page::Problems if !self.problems.is_empty() => {
+                let mut list = div().id("gradle-problems").size_full().overflow_y_scroll();
+                for (i, d) in self.problems.iter().enumerate() {
+                    let (title, color) = if d.severity == Severity::Error {
+                        ("Error", FAILURE)
+                    } else {
+                        ("Warning", 0xffd08a)
+                    };
+                    list = list.child(
+                        div()
+                            .id(("problem", i))
+                            .cursor_pointer()
+                            .hover(|d| d.bg(rgb(PANEL)))
+                            .px_3()
+                            .py_1()
+                            .child(
+                                div()
+                                    .flex()
+                                    .gap_3()
+                                    .child(div().text_color(rgb(color)).child(title))
+                                    .child(div().flex_1().min_w_0().child(d.message.clone())),
+                            )
+                            .child(div().pl(px(44.)).text_color(rgb(BLUE)).child(format!(
+                                "{}:{}:{}",
+                                d.path.display(),
+                                d.line,
+                                d.column
+                            )))
+                            .on_click(cx.listener(move |s, _, w, cx| s.jump_problem(i, w, cx))),
+                    );
+                }
+                body.child(list)
+            }
+            _ => body.child(div().px_3().text_color(rgb(DIM)).child(if self.busy() {
+                "Waiting for Gradle…"
+            } else if self.page == Page::Problems {
+                "No file diagnostics"
+            } else {
+                "Select a task from Project tasks or enter its full name."
+            })),
+        });
+        root.child(Panel::Terminal.handle(cx))
+    }
+}
+
+// Compiler locations often name the '=' of an assignment. Give punctuation
+// a visible range as well, and keep long identifiers bounded.
+fn diagnostic_span(text: &str, offset: usize) -> Range<usize> {
+    let mut end = offset;
+    for c in text[offset..].chars().take(128) {
+        if matches!(c, '\r' | '\n') {
+            break;
+        }
+        if !c.is_alphanumeric() && c != '_' {
+            if offset == end {
+                end += c.len_utf8();
+            }
+            break;
+        }
+        end += c.len_utf8();
+    }
+    offset..end
+}
+
+#[cfg(test)]
+#[::core::prelude::v1::test]
+fn compiler_spans_cover_identifiers_and_punctuation() {
+    let text = "π = 🏔\n";
+    for (offset, expected) in [(0, "π"), (3, "="), (5, "🏔"), (9, ""), (10, "")] {
+        assert_eq!(&text[diagnostic_span(text, offset)], expected);
+    }
+}
+
+#[cfg(all(test, feature = "ui-test"))]
+mod tests {
+    use super::{
+        AppContext, Context, Diagnostic, Project, Severity, Studio, SystemTime, TestAppContext,
+        base, px, size,
+    };
+    use gpui_kit::test::TestWindowExt;
+
+    #[gpui_kit::test]
+    fn discovery_problem_navigation_and_dirty_guards(cx: &mut TestAppContext) {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Trail.kt");
+        std::fs::write(&file, "val n = 1\n").unwrap();
+        std::fs::write(
+            dir.path().join("settings.gradle.kts"),
+            "rootProject.name = \"Trail\"",
+        )
+        .unwrap();
+        let p = Project::open(dir.path()).unwrap();
+        cx.update(gpui_kit::init);
+        let mut view = None;
+        let h = cx.open_window(
+            size(px(1180.), px(760.)),
+            |w, cx: &mut Context<base::Root>| {
+                let v = cx.new(|cx| Studio::new(p, w, cx));
+                view = Some(v.clone());
+                base::Root::new(v, w, cx)
+            },
+        );
+        let v = view.unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| w.click("Build", cx))
+            .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| {
+            v.update(cx, |s, cx| {
+                assert_eq!(s.builds.model.as_ref().unwrap().name, "Trail");
+                assert!(!s.builds.busy());
+                s.builds.started = Some(SystemTime::now());
+                s.builds.problems.push(Diagnostic {
+                    path: "Trail.kt".into(),
+                    line: 1,
+                    column: 7,
+                    message: "Assignment".into(),
+                    severity: Severity::Error,
+                });
+                s.jump_problem(0, w, cx);
+            });
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| {
+            let state = v.read(cx).tabs[0].state.clone();
+            assert_eq!(state.read(cx).selected_range(), 6..7);
+            assert_eq!(state.read(cx).diagnostics().unwrap().len(), 1);
+            w.input("==", cx);
+            w.click("Run task", cx);
+            assert!(v.read(cx).status.contains("Save modified"));
+            assert!(!v.read(cx).builds.busy());
+            v.update(cx, |s, cx| s.jump_problem(0, w, cx));
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, _, cx| {
+            let s = v.read(cx);
+            assert!(s.status.contains("differs"));
+            assert_eq!(s.tabs[0].state.read(cx).value(), "val n == 1\n");
+            assert_eq!(s.tabs[0].state.read(cx).diagnostics().unwrap().len(), 0);
+        })
+        .unwrap();
+        assert_eq!(std::fs::read_to_string(file).unwrap(), "val n = 1\n");
+    }
+}

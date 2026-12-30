@@ -146,6 +146,9 @@ impl Agent {
 impl Studio {
     pub(super) fn toggle_agent(&mut self, cx: &mut Context<Self>) {
         self.agent.visible = !self.agent.visible;
+        if self.agent.visible {
+            self.builds.visible = false;
+        }
         cx.notify()
     }
     fn share_window(&mut self, cx: &mut Context<Self>) {

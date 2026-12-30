@@ -145,6 +145,12 @@ impl Studio {
             return;
         }
         if switching {
+            #[cfg(unix)]
+            if self.builds.busy() {
+                self.status = "Finish or cancel the Gradle task before switching branches".into();
+                cx.notify();
+                return;
+            }
             if windows
                 .iter()
                 .any(|(p, n)| p.starts_with(&project.0) && (p != &project.0 || *n > 1))
@@ -234,6 +240,10 @@ impl Studio {
     ) {
         self.open_request += 1;
         self.scan_generation += 1;
+        #[cfg(unix)]
+        {
+            self.builds = builds::Builds::default();
+        }
         self.folders.clear();
         self.scan(PathBuf::new(), cx);
         for path in self.expanded.clone() {
