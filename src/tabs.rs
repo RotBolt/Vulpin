@@ -138,6 +138,7 @@ impl Studio {
                 )
                 .child(action("Diff").on_click(cx.listener(|s, _, w, cx| s.file_diff(w, cx))))
                 .child(action("History").on_click(cx.listener(|s, _, w, cx| s.file_history(w, cx))))
+                .child(action("Blame").on_click(cx.listener(|s, _, w, cx| s.blame(w, cx))))
                 .child(
                     action(if self.split.is_some() {
                         "Unsplit"

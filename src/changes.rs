@@ -429,6 +429,10 @@ impl Changes {
             .child(entries)
             .when(self.branch.is_some(), |d| {
                 d.child(
+                    action("Repository history")
+                        .on_click(cx.listener(|s, _, w, cx| s.repo_history(w, cx))),
+                )
+                .child(
                     div()
                         .px_2()
                         .py_2()

@@ -37,6 +37,9 @@ impl Studio {
     }
 
     pub(super) fn current_diff_mut(&mut self) -> Option<&mut diff::Diff> {
+        if let Some(timeline) = &mut self.timeline {
+            return timeline.diff.as_mut();
+        }
         self.inspection.as_mut()?.diff.as_mut()
     }
 

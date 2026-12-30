@@ -7,6 +7,7 @@ mod panels;
 mod repository;
 mod split;
 mod tabs;
+mod timeline;
 use panels::{Panel, Panels};
 mod picker;
 use changes::Changes;
@@ -55,6 +56,8 @@ struct Studio {
     tab_scroll: ScrollHandle,
     closed: Vec<PathBuf>,
     crumbs: Option<crumbs::Menu>,
+    timeline: Option<timeline::Timeline>,
+    reading_timeline: bool,
     active: usize,
     status: String,
     root_focus: FocusHandle,
@@ -91,6 +94,8 @@ impl Studio {
             tab_scroll: ScrollHandle::new(),
             closed: Vec::new(),
             crumbs: None,
+            timeline: None,
+            reading_timeline: false,
             active: 0,
             status: "Ready".into(),
             root_focus: cx.focus_handle(),
@@ -647,6 +652,9 @@ fn action(label: &'static str) -> impl StatefulInteractiveElement + IntoElement 
 }
 impl Render for Studio {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(view) = &self.timeline {
+            return view.render(self, w.viewport_size().width, cx);
+        }
         if let Some(view) = &self.inspection {
             return view.render(self, w.viewport_size().width, cx);
         }

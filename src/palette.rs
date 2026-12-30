@@ -72,10 +72,12 @@ impl Studio {
             }
             add("Git", "File History", "", Self::file_history);
             add("Git", "File Diff", "", Self::file_diff);
+            add("Git", "Git Blame", "", Self::blame);
         }
         if !self.closed.is_empty() {
             add("File", "Reopen Closed Tab", "Cmd Shift T", Self::reopen);
         }
+        add("Git", "Repository History", "", Self::repo_history);
         add("View", "Toggle Terminal", "Option F12", Self::terminal);
         add("View", "Toggle Project", "Cmd 1", |s, _, cx| {
             s.toggle_project(cx)
@@ -200,6 +202,8 @@ impl Entry {
         };
         let aliases: &[&str] = match title {
             "File History" => &["git history", "git log"],
+            "Repository History" => &["git log", "commits"],
+            "Git Blame" => &["annotate", "authors"],
             "File Diff" => &["git diff", "show diff", "compare"],
             "Branches and Worktrees" => &["git switch", "git worktree", "checkout"],
             "Review Commit" => &["git commit", "commit staged"],
@@ -263,7 +267,8 @@ mod tests {
         cx.run_until_parked();
         cx.update_window(h.into(), |_, w, cx| {
             w.press(shortcut, cx);
-            w.input("history", cx);
+            // Repository History is available even without an editor.
+            w.input("blame", cx);
             let p = v.read(cx).palette.as_ref().unwrap();
             assert_eq!(p.state.read(cx).matched_count(), 0);
             w.press("enter", cx);
