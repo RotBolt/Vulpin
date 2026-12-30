@@ -3,6 +3,7 @@
 pub mod adapter;
 pub mod buffer;
 pub mod git;
+pub mod gradle;
 pub mod navigation;
 use std::{
     fs::{self, OpenOptions},
@@ -60,7 +61,15 @@ impl Project {
             if kind.is_dir()
                 && matches!(
                     item.file_name().to_str(),
-                    Some(".git" | ".gradle" | ".idea" | "build" | "target" | "node_modules")
+                    Some(
+                        ".git"
+                            | ".gradle"
+                            | ".kotlin"
+                            | ".idea"
+                            | "build"
+                            | "target"
+                            | "node_modules"
+                    )
                 )
             {
                 continue;
