@@ -5,6 +5,7 @@ mod inspect;
 mod palette;
 mod panels;
 mod repository;
+mod resolve;
 mod split;
 mod tabs;
 mod timeline;
@@ -74,6 +75,7 @@ struct Studio {
     show_project: bool,
     changes: Changes,
     repository: Option<repository::Screen>,
+    resolution: Option<resolve::Resolution>,
     scan_generation: u64,
     panels: Panels,
     profile: bool,
@@ -112,6 +114,7 @@ impl Studio {
             show_project: true,
             changes: Changes::default(),
             repository: None,
+            resolution: None,
             scan_generation: 0,
             panels: Panels::default(),
             profile: std::env::var_os("STRAND_PROFILE").is_some(),
@@ -660,6 +663,9 @@ impl Render for Studio {
         }
         if let Some(screen) = &self.repository {
             return screen.render(self, cx);
+        }
+        if let Some(resolution) = &self.resolution {
+            return resolution.render(self, w.viewport_size().width, cx);
         }
         let viewport = w.viewport_size();
         let panel = if self.changes.visible {

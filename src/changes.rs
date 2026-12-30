@@ -7,7 +7,7 @@ pub(super) struct Changes {
     pub updating_index: bool,
     pub loading: bool,
     branch: Option<String>,
-    refresh_pending: bool,
+    pub(super) refresh_pending: bool,
     label: String,
     files: Vec<git::Change>,
     review: Option<(usize, Vec<git::Hunk>)>,
@@ -245,11 +245,14 @@ impl Changes {
     pub(super) fn panel(&self, cx: &Context<Studio>) -> Div {
         let mut entries = div().id("changes").flex_1().min_h_0().overflow_y_scroll();
         let mut staged = Vec::new();
+        let mut conflicts = Vec::new();
         let mut unstaged = Vec::new();
         let mut protected = Vec::new();
         let mut partial = Vec::new();
         for (i, change) in self.files.iter().take(200).enumerate() {
-            if change.can_unstage() {
+            if change.conflicted() {
+                conflicts.push(i);
+            } else if change.can_unstage() {
                 staged.push(i);
             } else if change.can_stage() {
                 unstaged.push(i);
@@ -260,6 +263,7 @@ impl Changes {
             }
         }
         for (title, group, color) in [
+            ("Conflicts", conflicts, 0xecc585),
             ("Staged", staged, 0x91d5ab),
             ("Changes", unstaged, BLUE),
             ("Partially staged", partial, 0xecc585),
@@ -371,9 +375,27 @@ impl Changes {
                                 cx.listener(move |s, _, _, cx| s.change_index(&selected, None, cx)),
                             ),
                     );
+                } else if change.conflicted() && matches!(&change.xy, b"AA" | b"UU") {
+                    let selected = change.clone();
+                    row = row.child(
+                        div()
+                            .id(("resolve", i))
+                            .test_support()
+                            .cursor_pointer()
+                            .flex_shrink_0()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .hover(|d| d.bg(rgb(BG)))
+                            .text_color(rgb(color))
+                            .child("Resolve")
+                            .on_click(cx.listener(move |s, _, w, cx| {
+                                s.review_conflict(selected.clone(), w, cx)
+                            })),
+                    );
                 } else if !change.supports_hunks() {
                     let reason = if change.conflicted() {
-                        "Conflict"
+                        "Review in Git"
                     } else if change.staged() && change.unstaged() {
                         "Partial"
                     } else {
