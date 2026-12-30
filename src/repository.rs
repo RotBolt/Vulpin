@@ -100,6 +100,7 @@ impl Studio {
         }
         self.open_request += 1;
         self.picker = None;
+        self.crumbs = None;
         self.palette = None;
         self.confirm = false;
         self.root_focus.focus(w, cx);

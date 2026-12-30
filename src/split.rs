@@ -84,7 +84,10 @@ impl Studio {
             div()
                 .capture_any_mouse_down(cx.listener(move |s, e: &MouseDownEvent, w, cx| {
                     if e.button == MouseButton::Left
-                        && (s.active != i || s.palette.is_some() || s.picker.is_some())
+                        && (s.active != i
+                            || s.palette.is_some()
+                            || s.picker.is_some()
+                            || s.crumbs.is_some())
                     {
                         s.select(i, w, cx);
                     }

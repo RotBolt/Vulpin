@@ -8,6 +8,7 @@ use strand::navigation::{Hit, Results};
 pub(super) enum Mode {
     Files,
     Text,
+    Tabs,
 }
 
 pub(super) struct Picker {
@@ -16,6 +17,7 @@ pub(super) struct Picker {
     _subscription: Subscription,
     request: Arc<()>,
     results: Option<Results>,
+    filter: String,
     selected: usize,
     scroll: UniformListScrollHandle,
 }
@@ -26,11 +28,13 @@ const ROW_HEIGHT: Pixels = px(26.);
 impl Studio {
     pub(super) fn show_picker(&mut self, mode: Mode, w: &mut Window, cx: &mut Context<Self>) {
         self.palette = None;
+        self.crumbs = None;
         self.open_request += 1;
         self.confirm = false;
         let input = cx.new(|cx| {
             InputState::new(w, cx).placeholder(match mode {
                 Mode::Files => "File name or path",
+                Mode::Tabs => "Filter open tabs by path",
                 Mode::Text => "Search project · exact text, case sensitive",
             })
         });
@@ -46,6 +50,7 @@ impl Studio {
             _subscription: subscription,
             request: Arc::new(()),
             results: None,
+            filter: String::new(),
             selected: 0,
             scroll: UniformListScrollHandle::new(),
         });
@@ -62,6 +67,11 @@ impl Studio {
         p.scroll.scroll_to_item_strict(0, ScrollStrategy::Top);
         p.results = None;
         cx.notify();
+        if mode == Mode::Tabs {
+            p.results = Some(tabs::matches(&self.tabs, self.active, &query));
+            p.filter = query;
+            return;
+        }
         if mode == Mode::Text && query.is_empty() {
             p.results = Some(Results::default());
             return;
@@ -84,6 +94,7 @@ impl Studio {
             }
             match mode {
                 Mode::Files => project.find_files(&query, 100, cancelled),
+                Mode::Tabs => unreachable!("Tabs are already in memory"),
                 Mode::Text => project.search_text(&query, &snapshots, 100, cancelled),
             }
         });
@@ -113,6 +124,14 @@ impl Studio {
         };
         if !p.input.read(cx).focus_handle(cx).is_focused(w) && key.key != "escape" {
             return false;
+        }
+        // Return can arrive before GPUI delivers the last text-change event.
+        if p.mode == Mode::Tabs && p.input.read(cx).text() != p.filter.as_str() {
+            p.filter = p.input.read(cx).text().to_string();
+            p.results = Some(tabs::matches(&self.tabs, self.active, &p.filter));
+            p.selected = 0;
+            p.scroll.scroll_to_item_strict(0, ScrollStrategy::Top);
+            cx.notify();
         }
         let count = p.results.as_ref().map_or(0, |r| r.hits.len());
         match key.key.as_str() {
@@ -209,6 +228,7 @@ impl Picker {
     pub(super) fn render(&self, cx: &Context<Studio>) -> impl IntoElement + use<> {
         let label = match self.mode {
             Mode::Files => "Go to File",
+            Mode::Tabs => "Open Tabs",
             Mode::Text => "Find in Files",
         };
         let mut panel = div()

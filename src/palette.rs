@@ -23,6 +23,7 @@ impl Studio {
         self.open_request += 1;
         self.confirm = false;
         self.picker = None;
+        self.crumbs = None;
         let state = cx.new(|cx| CommandState::new(w, cx));
         state.update(cx, |p, cx| p.focus(w, cx));
         self.palette = Some(Palette {
@@ -49,6 +50,13 @@ impl Studio {
             s.show_picker(Mode::Text, w, cx)
         });
         if !self.tabs.is_empty() {
+            add("Navigate", "Open Tabs", "Cmd E", |s, w, cx| {
+                s.show_picker(Mode::Tabs, w, cx)
+            });
+            add("Navigate", "Browse Breadcrumbs", "", Self::show_crumbs);
+            if self.tabs.len() > 1 {
+                add("Navigate", "Last Active Tab", "Ctrl Tab", Self::last_tab);
+            }
             add(
                 "Editor",
                 if self.split.is_some() {
@@ -64,6 +72,9 @@ impl Studio {
             }
             add("Git", "File History", "", Self::file_history);
             add("Git", "File Diff", "", Self::file_diff);
+        }
+        if !self.closed.is_empty() {
+            add("File", "Reopen Closed Tab", "Cmd Shift T", Self::reopen);
         }
         add("View", "Toggle Terminal", "Option F12", Self::terminal);
         add("View", "Toggle Project", "Cmd 1", |s, _, cx| {

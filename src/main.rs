@@ -1,10 +1,12 @@
 mod changes;
+mod crumbs;
 mod diff;
 mod inspect;
 mod palette;
 mod panels;
 mod repository;
 mod split;
+mod tabs;
 use panels::{Panel, Panels};
 mod picker;
 use changes::Changes;
@@ -39,6 +41,7 @@ fn name(p: &Path) -> String {
         .into_owned()
 }
 struct Tab {
+    visited: u64,
     buffer: Buffer,
     state: Entity<EditorState>,
     _sub: Subscription,
@@ -49,6 +52,9 @@ struct Studio {
     folders: HashMap<PathBuf, Vec<Entry>>,
     expanded: HashSet<PathBuf>,
     tabs: Vec<Tab>,
+    tab_scroll: ScrollHandle,
+    closed: Vec<PathBuf>,
+    crumbs: Option<crumbs::Menu>,
     active: usize,
     status: String,
     root_focus: FocusHandle,
@@ -82,6 +88,9 @@ impl Studio {
             folders: HashMap::new(),
             expanded: HashSet::new(),
             tabs: vec![],
+            tab_scroll: ScrollHandle::new(),
+            closed: Vec::new(),
+            crumbs: None,
             active: 0,
             status: "Ready".into(),
             root_focus: cx.focus_handle(),
@@ -160,12 +169,15 @@ impl Studio {
     }
     fn select(&mut self, i: usize, w: &mut Window, cx: &mut Context<Self>) {
         self.open_request += 1;
+        self.crumbs = None;
         self.picker = None;
         self.palette = None;
         self.confirm = false;
         self.select_pane(i);
         self.active = i;
-        if let Some(tab) = self.tabs.get(i) {
+        if let Some(tab) = self.tabs.get_mut(i) {
+            self.tab_scroll.scroll_to_item(i);
+            tab.visited = self.open_request;
             tab.state.update(cx, |e, cx| e.focus(w, cx));
             self.status = tab.buffer.path().display().to_string()
         } else {
@@ -281,6 +293,7 @@ impl Studio {
             }
         });
         self.tabs.push(Tab {
+            visited: 0,
             buffer: Buffer::new(file),
             state,
             _sub: sub,
@@ -339,28 +352,47 @@ impl Studio {
         .detach()
     }
     fn close(&mut self, discard: bool, w: &mut Window, cx: &mut Context<Self>) {
-        let Some(t) = self.tabs.get(self.active) else {
+        self.close_at(self.active, discard, w, cx);
+    }
+    fn close_at(&mut self, index: usize, discard: bool, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(t) = self.tabs.get(index) else {
             return;
         };
         if t.buffer.saving() {
             return;
         }
+        // The change notification may still be pending, or undo may have
+        // restored the original bytes. Compare the live rope at close time.
         if !discard
-            && (t.buffer.dirty()
-                || t.buffer
-                    .saved_text()
-                    .is_none_or(|text| t.state.read(cx).text() != text))
+            && t.buffer
+                .saved_text()
+                .is_none_or(|text| t.state.read(cx).text() != text)
         {
+            self.select(index, w, cx);
             self.confirm = true;
             cx.notify();
             return;
         }
-        let next = self
-            .split
-            .take()
-            .and_then(|s| s.other)
-            .map(|i| if i > self.active { i - 1 } else { i });
-        self.tabs.remove(self.active);
+        let shifted = |i: usize| if i > index { i - 1 } else { i };
+        let next = if index == self.active {
+            self.split.take().and_then(|s| s.other).map(shifted)
+        } else {
+            // Middle-clicking a background tab leaves visible panes in place.
+            if self.split.as_ref().is_some_and(|s| s.other == Some(index)) {
+                self.split = None;
+            } else if let Some(split) = &mut self.split {
+                split.other = split.other.map(shifted);
+            }
+            self.active = shifted(self.active);
+            Some(self.active)
+        };
+        let removed = self.tabs.remove(index);
+        let path = removed.buffer.path().to_owned();
+        self.closed.retain(|p| *p != path);
+        self.closed.push(path);
+        if self.closed.len() > 32 {
+            self.closed.remove(0);
+        }
         self.select(
             next.unwrap_or(self.active.min(self.tabs.len().saturating_sub(1))),
             w,
@@ -428,6 +460,7 @@ impl Studio {
         .detach()
     }
     fn terminal(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.crumbs = None;
         self.palette = None;
         self.picker = None;
         self.open_request += 1;
@@ -502,6 +535,10 @@ impl Studio {
                 eprintln!("strand: input_frame_us={}", start.elapsed().as_micros())
             });
         }
+        if self.crumbs.is_some() && self.crumb_key(k, w, cx) {
+            cx.stop_propagation();
+            return;
+        }
         if self.palette.is_some() && self.palette_key(k, w, cx) {
             cx.stop_propagation();
             return;
@@ -551,8 +588,12 @@ impl Studio {
             }
         } else if k.key == "f12" && m.alt {
             self.terminal(w, cx)
+        } else if k.key == "tab" && m.control && !self.tabs.is_empty() {
+            self.last_tab(w, cx)
         } else if command {
             match k.key.as_str() {
+                "e" => self.show_picker(Mode::Tabs, w, cx),
+                "t" if m.shift => self.reopen(w, cx),
                 "left" | "right" if m.alt && self.show_project => self.step_panel(&k.key, w, cx),
                 "up" | "down" if m.alt && self.visible => self.step_panel(&k.key, w, cx),
                 "o" if m.shift => self.show_picker(Mode::Files, w, cx),
@@ -741,61 +782,11 @@ impl Render for Studio {
             .child(action("Open project").on_click(cx.listener(|s, _, _, cx| s.choose(cx))))
             .child(action("+ File").on_click(cx.listener(|s, _, w, cx| s.new_file(w, cx))))
             .child(action("Save").on_click(cx.listener(|s, _, _, cx| s.save(cx))));
-        let tabs = div()
-            .flex()
-            .bg(rgb(PANEL))
-            .items_center()
-            .h(px(38.))
-            .flex_shrink_0()
-            .child(
-                div()
-                    .id("tabs")
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .overflow_x_scroll()
-                    .children(self.tabs.iter().enumerate().map(|(i, t)| {
-                        div()
-                            .id(("tab", i))
-                            .test_support()
-                            .flex_shrink_0()
-                            .cursor_pointer()
-                            .px_3()
-                            .h(px(38.))
-                            .flex()
-                            .items_center()
-                            .when(self.active == i, |d| {
-                                d.bg(rgb(BG)).border_b_2().border_color(rgb(BLUE))
-                            })
-                            .hover(|d| d.bg(rgb(EDGE)))
-                            .child(format!(
-                                "{}{}",
-                                name(t.buffer.path()),
-                                if t.buffer.dirty() { "  ●" } else { "" }
-                            ))
-                            .on_click(cx.listener(move |s, _, w, cx| s.select(i, w, cx)))
-                    })),
-            )
-            .when(current.is_some(), |d| {
-                d.child(action("Diff").on_click(cx.listener(|s, _, w, cx| s.file_diff(w, cx))))
-                    .child(
-                        action("History")
-                            .on_click(cx.listener(|s, _, w, cx| s.file_history(w, cx))),
-                    )
-                    .child(
-                        action(if self.split.is_some() {
-                            "Unsplit"
-                        } else {
-                            "Split"
-                        })
-                        .on_click(cx.listener(|s, _, w, cx| s.toggle_split(w, cx))),
-                    )
-                    .child(
-                        action("Close ×")
-                            .on_click(cx.listener(|s, _, w, cx| s.close(false, w, cx))),
-                    )
-            });
+        let tabs = self.tab_strip(cx);
         let mut body = div().flex_1().min_w_0().flex().flex_col().child(tabs);
+        if current.is_some() {
+            body = body.child(self.breadcrumbs(cx));
+        }
         if let Some(p) = &self.palette {
             body = body.child(p.render(cx));
         } else if let Some(p) = &self.picker {
@@ -815,10 +806,10 @@ impl Render for Studio {
                         action("Discard & close")
                             .on_click(cx.listener(|s, _, w, cx| s.close(true, w, cx))),
                     )
-                    .child(action("Cancel").on_click(cx.listener(|s, _, _, cx| {
-                        s.confirm = false;
-                        cx.notify()
-                    }))),
+                    .child(
+                        action("Cancel")
+                            .on_click(cx.listener(|s, _, w, cx| s.select(s.active, w, cx))),
+                    ),
             )
         }
         body = body.child(if current.is_some() {
