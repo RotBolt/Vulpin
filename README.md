@@ -37,7 +37,7 @@ Warm launch median was **0.57 s onscreen** and **0.43 s registered**, across fiv
 ## What works
 
 - **Native editing** — split panes, highlighting, folding, breadcrumbs, search and command palette.
-- **Kotlin tooling** — definitions, usages, live K2 diagnostics and receiver completion.
+- **Kotlin tooling** — compiler-backed definitions in synced projects, usages, live diagnostics and receiver completion.
 - **Git** — staging, reviewed commits, worktrees, diffs, history, blame and text conflict resolution.
 - **Build and run** — Gradle tasks, Android variants, compiler messages and detached emulators.
 - **Compose preview** — a real Compose Multiplatform JVM render. Faster refresh is still being developed.

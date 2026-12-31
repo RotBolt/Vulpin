@@ -1,5 +1,8 @@
 # Performance evidence
 
+## Compose Kotlin inspection · 2026-12-31
+
+In the signed app on macOS arm64 with JDK 21 and Kotlin 2.3.20, open `TrailCard.kt` from a disposable copy of [the Compose sample](../examples/compose-preview/README.md). Use **Sync & inspect** on `previewContent`, then inspect the `TrailCard()` call without editing the file. The Kotlin panel reported [2.31 s for the initial two-source analysis](screenshots/compose-nav-preview-content.jpg) and [0.01 s with the resolved model reused](screenshots/compose-nav-call.jpg). These are single observations from the panel timer, excluding Gradle sync.
 
 ## Android and JVM KMP sync · 2026-12-31
 

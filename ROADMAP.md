@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 0 · Verify the Mac preview | Partial | Signed Vulpin bundle, native screenshots, same-project memory comparison and 0.57 s median warm window appearance. First paint and cold startup remain open |
 | 1 · Engineering foundation | In progress | Living docs, macOS checks, reproducible benchmarks and reusable workspace services |
-| 2 · Daily editing | In progress | Command palette, splits, search, breadcrumbs, recent tabs, PTY sizing, Kotlin source navigation and K2 inspection, public member completion, opt-in live diagnostics and persistent appearance preferences landed. Evaluate compiler-backed refactoring |
+| 2 · Daily editing | In progress | Command palette, splits, search, breadcrumbs, recent tabs, PTY sizing, K2 definition jumps in synced compilations, public member completion, opt-in live diagnostics and persistent appearance preferences landed. Evaluate compiler-backed refactoring |
 | 3 · Git and worktrees | In progress | Staging, commits, branches, worktrees, diffs, history, blame and text conflict resolution landed. Extend conflict coverage and measure concurrent worktrees |
 | 4 · External agents | In progress | Local v1 client reads live state, proposes reviewed edits, rejects stale changes and runs cancellable worktree searches. Expand capability controls and task support |
 | 5 · Android and KMP | In progress | Synced and built two Android flavors, verified Android and JVM expect/actual resolution, and ran shared tests across both targets. Warm Compose JVM refresh and Layoutlib resource rendering verified |

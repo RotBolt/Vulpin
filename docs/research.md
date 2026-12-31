@@ -11,6 +11,10 @@ Initial review on 2026-12-27. These public reports suggest experiments. Counts d
 
 For each follow-up, record the source and versions, affected workflow, independent reports, reproduction result and a measurable acceptance check. Do not infer current tool quality from historical reports alone.
 
+## Kotlin JVM compiler inputs · 2026-12-31
+
+Kotlin Gradle compiler options are layered from the extension through the target to the compilation task, where overrides can apply. The sync model reads `jvmTarget` from the selected task and passes it to K2. A Compose 1.10.3 regression test checks that a JVM 17 compilation resolves inline calls from JVM 11 dependencies. [Kotlin Gradle compiler options](https://kotlinlang.org/docs/gradle-compiler-options.html#how-to-define-options)
+
 ## Kotlin and Compose feasibility · 2026-12-27
 
 These are proposed experiments. The local source queries below leave the language-server and renderer evaluations open.

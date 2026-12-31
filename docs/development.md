@@ -2,6 +2,13 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2026-12-31 · Compose Kotlin inspection and definition navigation
+
+- Started at `e9a7544`. Reproduced four JVM target mismatch diagnostics in `TrailCard.kt` with a resolved Compose classpath. The inspection worker defaulted to 1.8 and the preview worker compiled for 17. The sample now explicitly compiles for JVM 17, and sync passes the selected Kotlin task's JVM target to K2. Changing that target rebuilds the analysis worker.
+- **Cmd+Option+K** offers [Sync & inspect](screenshots/compose-nav-sync-required.jpg) when a Gradle project needs compiler inputs. After explicit sync, it inspects the original caret while its buffer and position still match. **Cmd+B** now uses K2 for source declaration jumps in the selected compilation, with source lookup as the fallback.
+- Used Computer Use in an isolated signed Vulpin app on macOS. Inspected [`previewContent()` with zero compiler diagnostics](screenshots/compose-nav-preview-content.jpg), resolved [the `TrailCard()` call](screenshots/compose-nav-call.jpg), and reached [its declaration on line 19](screenshots/compose-nav-cmd-b.jpg) with both the panel action and the keyboard shortcut. The [performance notes](performance.md#compose-kotlin-inspection--2026-12-31) record the two panel timings.
+- Passed formatting, locked all-target Clippy with warnings denied, 87 library and 24 desktop tests with the Compose navigation, warm preview, Android/KMP and K2 integrations enabled, and signed macOS assembly. The Gradle preview task also produced a 480 × 238 PNG. K2 can jump to declarations in indexed project sources. Dependency source archives and compiler-plugin analysis remain open.
+
 ## 2026-12-31 · Android KMP source sets and platform navigation
 
 - Started at `cf1768c`. Added a real Android target and shared expect/actual fixture in `1c64c7a`. Imported resolved local publications and common source-set roots in `710f4c7`. The K2 worker drops the model when a source's common status changes, even if the bytes are identical.
