@@ -33,6 +33,7 @@ Use a disposable project for initial verification. There is no installer, signin
 | Cmd+Shift+P | Search and run a command |
 | Cmd+B / Option+F7 | Go to a Kotlin definition / find usages |
 | Cmd+Option+O / Cmd+J | Filter Kotlin project symbols / complete an identifier |
+| Cmd+Option+K | Inspect a Kotlin expression with the installed K2 compiler |
 | Cmd+0 | Toggle Build |
 | Cmd+\ | Split the editor or return to a single pane |
 | Cmd+Shift+F | Search the project for case-sensitive literal text, including unsaved editor contents |
@@ -61,7 +62,13 @@ Open the folder containing Gradle settings. Choose **Build** to inspect [modules
 
 Drag the top of Build to resize it. **Output** streams the latest 1,000 lines and **Copy output** copies that history. **Problems** lists up to 256 file diagnostics. Click a [compiler message](docs/screenshots/gradle-diagnostic.jpg) to select its source. Save and rebuild if the file changed. Hide the panel to keep working or choose **Cancel build** to [stop the task](docs/screenshots/gradle-cancel.jpg). The next run replaces the previous output.
 
-Try [the Android and KMP sample](examples/trails/README.md) to run tests and package a debug APK.
+### Variant selection, compiler inspection and Android
+
+1. In a **trusted** project, save edits and choose **Build → Variants → Sync Gradle**. Sync evaluates build logic and can download dependencies. Check the highlighted [compilation and source roots](docs/screenshots/android-variants.jpg). **Select & sync** switches the Gradle task, Kotlin source scope, classpath and deployment target together. **Rescan** returns to static discovery. Sync again after changing build configuration or generating sources.
+2. In a `.kt` file, place the caret on a call or property and press **Cmd+Option+K**. The Kotlin tab shows the [inferred type and source declaration](docs/screenshots/kotlin-k2.jpg) when available. Click **Go to declaration** or a [diagnostic](docs/screenshots/kotlin-live.jpg) to navigate. Inspection includes unsaved edits. Without sync it analyzes project sources without Gradle dependencies. Use an installed JDK and Kotlin 2.3.20 distribution. Set `JAVA_HOME` and `KOTLIN_HOME` if discovery fails.
+3. In [**Devices**](docs/screenshots/emulator-devices.jpg), start an installed AVD in a detached, read-only session or refresh to find an online emulator. Use **Build & run** on the intended emulator to assemble, install or replace the selected app and [launch its activity](docs/screenshots/android-launched.jpg). Use a disposable AVD. Cancelling after installation can leave the app installed. **Stop emulator** controls only the session started from that window. Stop before closing Strand or close the emulator separately.
+
+Device control requires Android SDK Emulator, Platform-Tools and Build-Tools. Set `ANDROID_HOME` or install under `~/Library/Android/sdk` on Mac. The device tools ignore project-local SDK overrides. Try [Trails](examples/trails/README.md) to compare the [demo](docs/screenshots/trails-demo.png) and [full](docs/screenshots/trails-full.png) apps.
 
 ### Tabs and breadcrumbs
 
@@ -143,5 +150,5 @@ The original Linux development build linked and its test suite passed. Tests cov
 
 - Text files only, UTF-8 up to 8 MiB. Symlinks and common generated directories are omitted. External changes are checked on save, with a remaining race between the final check and rename. Save replaces the file with a sibling temporary file and preserves Unix permissions. Extended metadata and hard-link identity are not retained. No autosave or crash recovery. Do not use this as your only copy.
 - One resizable PTY per window, plain text screen with 1,000 history lines. No full color, terminal selection or IME yet. Narrowing across a wide glyph may keep extra columns to preserve it.
-- Kotlin navigation uses Tree-sitter. Gradle provides compiler diagnostics on saved files. Full semantic language-server support and variant-aware Gradle sync remain open. Build execution is available on Unix. The local adapter supports reviewed single-range edits and searches. It cannot run builds. No Kotlin SDK is bundled.
+- Quick navigation and completion use Tree-sitter. Compiler inspection uses version-sensitive K2 internals on demand. It supports up to 1,024 source files and 16 MiB. Android variants and Kotlin JVM main compilations are supported on Unix. Generated code, compiler plugins, custom dependency mappings and other KMP targets may be incomplete. Deployment needs one signed, unsplit APK with a launcher. No physical device support. No SDK is bundled. The local adapter supports reviewed single-range edits and searches. It cannot run builds.
 - Model construction time printed on launch excludes first paint. See [Mac measurements and proposed regression checks](docs/performance.md) and [native screenshots](docs/development.md).

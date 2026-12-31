@@ -1,5 +1,20 @@
 # Performance evidence
 
+## K2 and Android · 2026-12-31
+
+On macOS arm64, used signed release copies, JDK 21, Kotlin 2.3.20, Gradle 9.9.2 and an API 36 Google APIs arm64 AVD with Emulator 36.3.10. Reproduce with [Trails](../examples/trails/README.md). Each inspection starts a new JVM. The Build panel measured 2.82 s for the first expression across four sources and 2.58 s for the second request with an unsaved type mismatch. These individual measurements include snapshot preparation and compiler startup.
+
+Gradle reported 23 s for 73 executed tasks assembling both debug APKs and testing shared JVM code. With outputs already present, Strand reported 10.6 s for the demo build, install and launch, including a 7 s Gradle invocation with 36 of 37 tasks up to date. On a separate fresh copy, fullDebug sync took 7 s for one model task and assembly took 13 s for 37 executed tasks, both measured by Gradle.
+
+Ran `target/desktop-bench --attach <strand-pid> 2` on the window owning the second emulator. The rows show the two approximately one-second samples in each state.
+
+| State | Processes | Strand RSS, MiB | Tree RSS, MiB |
+| --- | --- | --- | --- |
+| Full app on the running AVD | 3 / 3 | 120.688 / 120.688 | 4534.859 / 4534.859 |
+| After verified AVD shutdown | 1 / 1 | 120.672 / 120.672 | 120.672 / 120.672 |
+
+RSS sums can count shared pages multiple times. This captures descendants of one IDE process and excludes the separate verification client and any independently owned ADB server. Short-lived processes may fall between samples. These observations establish emulator teardown for this run. They do not measure peak build memory or resolve the earlier accessibility retention issue.
+
 ## Workspace I/O · 2026-12-27
 
 macOS 26.5.1, arm64, Rust 1.92.0, optimized with `rustc -O`. Run `bash scripts/workspace-bench.sh` from the root with Rust and Python 3. It compiles only the workspace library and a [standalone harness](../scripts/workspace-bench.rs). Fixtures live in a temporary directory under target and are removed on exit.

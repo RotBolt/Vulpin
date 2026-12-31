@@ -7,6 +7,9 @@
 | [src/lib.rs](../src/lib.rs) | Standard-library project model. Canonical root, relative paths, directory enumeration, UTF-8 reads, exclusive creation, conflict-aware saves and extension-based language selection. |
 | [src/buffer.rs](../src/buffer.rs) | Process-local buffer identity, revision-checked edit callbacks, pending save ownership and reconciliation. |
 | [src/kotlin.rs](../src/kotlin.rs) | Cancellable Tree-sitter queries over live snapshots and project files. [Kotlin commands](../src/intelligence.rs) own focus, syntax markers and revision checks for completion. |
+| [src/compiler.rs](../src/compiler.rs) | Private snapshot creation, K2 process, UTF-16 mapping and validation. [Inspection](../src/builds/semantic.rs) owns revisions and diagnostics. |
+| [src/sync.rs](../src/sync.rs) | Explicit Gradle model import. [Variants](../src/builds/variants.rs) owns the selection in each window. |
+| [src/android.rs](../src/android.rs) | Android SDK, emulator lifecycle and APK installation. [Devices](../src/builds/devices.rs) owns emulator handles independently of project reloads. |
 | [src/gradle.rs](../src/gradle.rs) | Static Gradle hints from settings, scripts and source directories. Reads at most 256 KiB per script with a 4 MiB budget and 256 included projects. |
 | [src/build.rs](../src/build.rs) | Unix task execution, process-group cancellation and [compiler locations](../src/build/diagnostic.rs). The [Build panel](../src/builds.rs) owns task selection and the last run’s output. |
 | [src/adapter.rs](../src/adapter.rs) | Opt-in Unix socket, versioned input, project and Git queries. [Agent panel](../src/agent.rs) owns snapshots, human review, worktree scans and recent outcomes. |
@@ -26,7 +29,13 @@ The app accepts a project directory and optional relative file. Opening another 
 
 ## Kotlin and Gradle
 
-Opening a project starts neither analysis nor Gradle. Each Kotlin command snapshots open ropes, parses the active file first and discards syntax trees as it goes. Other open buffers precede disk files. The query stops at 256 hits, 2,048 Kotlin files or a 24 MiB budget, with a 2 MiB individual limit. Dropping the palette cancels the query. Applying a completion rechecks buffer identity, revision, text and IME state, then uses one undoable editor replacement. The editor clears diagnostic marks on changes.
+Opening a project starts neither analysis nor Gradle. Each Tree-sitter command snapshots open ropes, parses the active file first and discards syntax trees as it goes. Other open buffers precede disk files. The query stops at 256 hits, 2,048 Kotlin files or a 24 MiB budget, with a 2 MiB individual limit. Dropping the palette cancels the query. Applying a completion rechecks buffer identity, revision, text and IME state, then uses one undoable editor replacement. The editor clears diagnostic marks on changes.
+
+Explicit sync runs a temporary [init script](../src/sync/model.gradle) with the existing cancellable runner. Android Components and Kotlin JVM compilations supply task identities, roots and outputs. Only the selected compilation resolves its classpath. Local dependency source mapping uses Gradle component variants and can miss custom names. The private report is limited to 8 MiB, 256 projects and 512 compilations. A successful result replaces the model together with the selection. Changing a build script in Strand clears the active scope. External changes require a fresh sync.
+
+Compiler inspection copies up to 1,024 Kotlin and Java inputs totaling 16 MiB into a temporary directory. Open buffers take precedence. The [Java helper](../src/compiler/StrandK2.java) runs the installed JVM frontend once, with a 512 MiB heap limit, 45 second deadline and 2 MiB output limit. It visits resolved expressions and matches declarations by symbol identity. Project dependencies go on the analysis classpath. The helper classpath contains the compiler jar. Strand rejects stale responses by cancellation flag, revision and live text. The helper exits and snapshots are removed after each request. Combined source analysis can differ from separate Gradle modules and their compiler flags.
+
+Device discovery and startup run independently of sync. Strand cold-boots one read-only AVD per window, waits for Android boot completion and tracks the child process group. Stop only targets that owned group. Deployment rechecks the selected ADB transport and emulator properties, matches one local APK against AGP metadata and aapt, then installs and launches the resolved component. Build, install and launch share cancellation. Android may already have applied an install when cancellation occurs.
 
 Static task discovery and execution are separate. The user starts one task against saved files in the current window. A worker checks the project root, resolves the wrapper or Gradle executable and passes one validated task as an argument. The wrapper and build logic are trusted code. A dedicated thread merges stdout and stderr, caps lines at 8 KiB before decoding and sends through a bounded 128-event channel. The window retains 1,000 lines and the first 256 diagnostics. Cancellation signals the child group, allows 750 ms for shutdown, escalates and waits for the leader. Detached processes can escape process groups. Single-use Gradle daemons and compiler workers need independent observation.
 
@@ -87,4 +96,4 @@ The comparison and rename are separate operations. A concurrent writer can still
 
 ## Evolution
 
-Per-client identity, multi-file transactions, Kotlin backend and Compose renderer remain open. Keep builds, language services and rendering workers lazy, cancellable and scoped to the correct worktree.
+Per-client identity, multi-file transactions, long-term Kotlin backend selection and the Compose renderer remain open. Keep builds, language services and rendering workers lazy, cancellable and scoped to the correct worktree.
