@@ -3,6 +3,7 @@
 mod diagnostic;
 mod preview;
 pub use diagnostic::{Diagnostic, Severity};
+pub use preview::PreviewSession;
 
 use crate::{Project, err};
 use std::{

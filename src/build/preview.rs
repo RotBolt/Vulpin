@@ -1,4 +1,7 @@
 //! The project's explicitly configured preview task renders one PNG.
+mod session;
+pub use session::PreviewSession;
+
 use super::{BuildEvent, BuildResult};
 use crate::{Project, err};
 use std::{
@@ -28,27 +31,31 @@ impl Project {
         if !result.success || cancel.load(Ordering::Acquire) {
             return Ok((result, None));
         }
-        if !frame
-            .symlink_metadata()
-            .is_ok_and(|m| m.is_file() && m.len() <= MAX_PNG)
-        {
-            return Err(err("Preview task must write a regular PNG up to 4 MiB"));
-        }
-        let mut png = Vec::new();
-        fs::File::open(&frame)?
-            .take(MAX_PNG + 1)
-            .read_to_end(&mut png)?;
-        if png.len() as u64 > MAX_PNG
-            || png.len() < 24
-            || &png[..16] != b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"
-            || png[16..24]
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .any(|n| !(1..=MAX_SIDE).contains(&u32::from_be_bytes(*n)))
-        {
-            return Err(err("Preview output must be a PNG up to 2048 × 2048"));
-        }
-        Ok((result, Some(png)))
+        read_png(&frame).map(|png| (result, Some(png)))
     }
+}
+
+fn read_png(frame: &std::path::Path) -> io::Result<Vec<u8>> {
+    if !frame
+        .symlink_metadata()
+        .is_ok_and(|m| m.is_file() && m.len() <= MAX_PNG)
+    {
+        return Err(err("Preview task must write a regular PNG up to 4 MiB"));
+    }
+    let mut png = Vec::new();
+    fs::File::open(frame)?
+        .take(MAX_PNG + 1)
+        .read_to_end(&mut png)?;
+    if png.len() as u64 > MAX_PNG
+        || png.len() < 24
+        || &png[..16] != b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"
+        || png[16..24]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|n| !(1..=MAX_SIDE).contains(&u32::from_be_bytes(*n)))
+    {
+        return Err(err("Preview output must be a PNG up to 2048 × 2048"));
+    }
+    Ok(png)
 }

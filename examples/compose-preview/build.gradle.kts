@@ -19,3 +19,40 @@ tasks.register<JavaExec>("strandComposePreview") {
         .orElse(layout.buildDirectory.file("preview.png").map { it.asFile.absolutePath })
     doFirst { args(png.get()) }
 }
+
+// The editor starts this isolated worker after Gradle resolves its dependencies.
+val previewWorker = sourceSets.create("previewWorker")
+val rendererPlugin = configurations.create("rendererPlugin") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+configurations[previewWorker.implementationConfigurationName]
+    .extendsFrom(configurations.implementation.get())
+dependencies {
+    add(previewWorker.implementationConfigurationName, "org.jetbrains.kotlin:kotlin-compiler-embeddable:2.3.20")
+    add(rendererPlugin.name, "org.jetbrains.kotlin:kotlin-compose-compiler-plugin-embeddable:2.3.20")
+}
+
+tasks.register("strandComposePreviewWorker") {
+    dependsOn(previewWorker.classesTaskName)
+    val session = providers.systemProperty("strand.preview.session")
+    doLast {
+        val dir = file(session.get())
+        val java = file(System.getProperty("java.home")).resolve("bin/java")
+        val args = listOf(
+            "-Xmx512m",
+            "-Djava.awt.headless=true",
+            "-XX:TieredStopAtLevel=1",
+            "-cp", previewWorker.runtimeClasspath.asPath,
+            "trails.PreviewWorkerKt",
+            configurations.runtimeClasspath.get().asPath,
+            rendererPlugin.singleFile.absolutePath,
+        )
+        fun quoted(arg: String): String {
+            require(!arg.contains('\n') && !arg.contains('\r'))
+            return "\"" + arg.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+        }
+        dir.resolve("worker.java").writeText(java.absolutePath)
+        dir.resolve("worker.args").writeText(args.joinToString("\n", transform = ::quoted))
+    }
+}

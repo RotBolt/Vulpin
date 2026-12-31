@@ -31,3 +31,5 @@ fun TrailCard() {
         }
     }
 }
+
+fun previewContent(): @Composable () -> Unit = { TrailCard() }

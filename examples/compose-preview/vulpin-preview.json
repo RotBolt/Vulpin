@@ -1,0 +1,9 @@
+{
+  "source": "src/main/kotlin/trails/TrailCard.kt",
+  "bootstrapInputs": [
+    "settings.gradle.kts",
+    "build.gradle.kts",
+    "gradle.properties",
+    "src/previewWorker/kotlin/trails/PreviewWorker.kt"
+  ]
+}
