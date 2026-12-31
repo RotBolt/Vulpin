@@ -17,7 +17,32 @@ impl Studio {
     pub(super) fn toggle_project(&mut self, cx: &mut Context<Self>) {
         self.show_project = self.changes.visible || !self.show_project;
         self.changes.visible = false;
+        if self.show_project {
+            if !self.folders.contains_key(Path::new("")) {
+                self.scan(PathBuf::new(), cx);
+            }
+            if let Some(path) = self
+                .tabs
+                .get(self.active)
+                .map(|tab| tab.buffer.path().to_owned())
+            {
+                self.reveal_in_project(&path, cx);
+            }
+        }
+        self.tools_open = false;
         cx.notify();
+    }
+
+    pub(super) fn reveal_in_project(&mut self, path: &Path, cx: &mut Context<Self>) {
+        for folder in path
+            .ancestors()
+            .skip(1)
+            .filter(|p| !p.as_os_str().is_empty())
+        {
+            if self.expanded.insert(folder.to_owned()) && !self.folders.contains_key(folder) {
+                self.scan(folder.to_owned(), cx);
+            }
+        }
     }
 
     pub(super) fn toggle_git(&mut self, cx: &mut Context<Self>) {

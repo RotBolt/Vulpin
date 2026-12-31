@@ -953,8 +953,11 @@ mod tests {
         );
         let v = view.unwrap();
         cx.run_until_parked();
-        cx.update_window(h.into(), |_, w, cx| w.click("Build", cx))
-            .unwrap();
+        cx.update_window(h.into(), |_, w, cx| {
+            w.click("workbench-tools", cx);
+            w.click("tools-build", cx);
+        })
+        .unwrap();
         cx.run_until_parked();
         cx.update_window(h.into(), |_, w, cx| {
             v.update(cx, |s, cx| {

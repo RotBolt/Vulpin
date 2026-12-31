@@ -104,11 +104,11 @@ pub(crate) fn system_changed(cx: &mut App) {
 pub(crate) fn ui_color(value: u32) -> Rgba {
     rgb(if LIGHT.get() {
         match value {
-            BG => 0xf7f9fc,
-            PANEL => 0xebeff5,
-            EDGE => 0xc9d3e0,
-            DIM => 0x48586e,
-            INK => 0x1c293c,
+            BG => 0xfafbf8,
+            PANEL => 0xf0f1eb,
+            EDGE => 0xd5d8ce,
+            DIM => 0x50594f,
+            INK => 0x232a24,
             BLUE => 0x215a9e,
             0x324561 | 0x293c58 | 0x222e40 | 0x293245 => 0xd9e9fd,
             0x405576 | 0x313945 | 0xabc7ff => 0xc9ddf9,

@@ -136,24 +136,10 @@ impl Studio {
             .h(px(38.))
             .flex_shrink_0()
             .child(strip)
-            .when(!self.tabs.is_empty(), |d| {
-                d.child(
-                    action("Tabs ▾")
-                        .on_click(cx.listener(|s, _, w, cx| s.show_picker(Mode::Tabs, w, cx))),
-                )
-                .child(action("Diff").on_click(cx.listener(|s, _, w, cx| s.file_diff(w, cx))))
-                .child(action("History").on_click(cx.listener(|s, _, w, cx| s.file_history(w, cx))))
-                .child(action("Blame").on_click(cx.listener(|s, _, w, cx| s.blame(w, cx))))
-                .child(
-                    action(if self.split.is_some() {
-                        "Unsplit"
-                    } else {
-                        "Split"
-                    })
-                    .on_click(cx.listener(|s, _, w, cx| s.toggle_split(w, cx))),
-                )
-                .child(action("Close ×").on_click(cx.listener(|s, _, w, cx| s.close(false, w, cx))))
-            })
+            .child(
+                action("Tabs ▾")
+                    .on_click(cx.listener(|s, _, w, cx| s.show_picker(Mode::Tabs, w, cx))),
+            )
     }
 }
 
@@ -216,7 +202,14 @@ mod tests {
             w.press("enter", cx);
             assert_eq!(v.read(cx).active, 0);
             assert!(v.read(cx).tabs[1].state.read(cx).value().starts_with("// "));
-            w.click("Close ×", cx);
+            w.press(
+                if cfg!(target_os = "macos") {
+                    "cmd-w"
+                } else {
+                    "ctrl-w"
+                },
+                cx,
+            );
             assert_eq!(v.read(cx).tabs.len(), 2);
             fs::write(root.join(paths[0]), "changed after closing").unwrap();
             w.press(&format!("{cmd}-shift-t"), cx);
@@ -233,7 +226,14 @@ mod tests {
             w.click("Tabs ▾", cx);
             w.input("test/", cx);
             w.press("enter", cx);
-            w.click("Close ×", cx);
+            w.press(
+                if cfg!(target_os = "macos") {
+                    "cmd-w"
+                } else {
+                    "ctrl-w"
+                },
+                cx,
+            );
             assert!(v.read(cx).confirm);
             assert_eq!(v.read(cx).tabs.len(), 3);
             w.click("Cancel", cx);

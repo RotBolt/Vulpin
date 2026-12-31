@@ -22,14 +22,14 @@ Use a disposable project for initial verification. There is no installer, signin
 
 ## First run
 
-1. Expand src and open Partition.kt. The sample uses three-way partitioning. Check the line numbers and distinct Kotlin token colors.
+1. Press Cmd+P and open Partition.kt, or choose **Tools → Project** to browse the tree. The sample uses three-way partitioning. Check the line numbers and distinct Kotlin token colors.
 2. Edit and switch tabs. A dot marks a modified tab. Cmd+S saves it. Cmd+W asks before discarding edits. Cmd+N creates a new file inside the project. Cmd+O opens another folder in a separate window. Refresh rescans expanded folders. On Linux use Ctrl instead of Cmd.
-3. Open Terminal with Option+F12 or the bottom control. Type pwd and git status in a Git project. The shell starts in the project directory. Hide and reopen the terminal to keep the session. Use Shift+Page Up/Down for history. Closing a window ends its shell.
+3. Open Terminal with Option+F12 or **Tools → Terminal**. Type pwd and git status in a Git project. The shell starts in the project directory. Hide and reopen the terminal to keep the session. Use Shift+Page Up/Down for history. Closing a window ends its shell.
 4. Edit the same file outside Vulpin, then try to save a different change inside Vulpin. The status bar should report the conflict. Copy out any wanted edits before discarding and reopening.
 
 ## Preferences
 
-Click **Preferences** in the top toolbar, press **Cmd+,** on macOS, or search for **Preferences** under **Commands**. Choose **System**, **Light**, or **Dark**. The change applies to all Vulpin windows and is saved immediately. The default is Dark.
+Choose **Tools → Preferences**, press **Cmd+,** on macOS, or search for **Preferences** under **Commands**. Choose **System**, **Light**, or **Dark**. The change applies to all Vulpin windows and is saved immediately. The default is Dark.
 
 On macOS Vulpin stores the choice in `~/Library/Application Support/Vulpin/preferences.json`. To edit it directly, close Vulpin and set `"appearance"` to `"system"`, `"light"`, or `"dark"`. Set `VULPIN_CONFIG_DIR` to an absolute directory before launching to use a separate preferences file.
 
@@ -68,7 +68,7 @@ Place the cursor on a name in a Kotlin file or script. **Go to Definition** (Cmd
 
 **Rename Kotlin Function** (Shift+F6) reviews a local or file-private function in its own source file. Enter the new name and review the declaration and reference lines, then choose **Apply rename**. K2 checks the proposed name and bindings before the editor changes the buffer. Save when ready, or use Cmd+Z to undo the entire rename. Sync Gradle first in Gradle projects. Rename requires an error-free compilation and leaves comments and strings alone. Public APIs, type names, compiler-plugin references and cross-compilation rename are outside this workflow.
 
-Open the folder containing Gradle settings. Choose **Build** to inspect [modules, targets, variants and source sets](screenshots/gradle-discovery.jpg). **Rescan** reads saved settings and build scripts without executing project code. Suggestions come from literal declarations and directories. Dynamic builds may need an explicit task. Select a suggestion or enter one task such as `:app:assembleDebug` or `:shared:jvmTest`. Save edits and choose **Run task**. Use the root `tasks` suggestion for Gradle's own listing.
+Open the folder containing Gradle settings. Choose **Tools → Build** or press Cmd+0 to inspect [modules, targets, variants and source sets](screenshots/gradle-discovery.jpg). **Rescan** reads saved settings and build scripts without executing project code. Suggestions come from literal declarations and directories. Dynamic builds may need an explicit task. Select a suggestion or enter one task such as `:app:assembleDebug` or `:shared:jvmTest`. Save edits and choose **Run task**. Use the root `tasks` suggestion for Gradle's own listing.
 
 **Run tasks only in trusted projects.** Gradle runs project code with your account's permissions and may download tools and dependencies. Vulpin prefers an executable `gradlew` in the project, otherwise it searches for installed Gradle. Supply a compatible JDK and Android SDK as required by your build. Set `JAVA_HOME`, `ANDROID_HOME` and `PATH` when launching the executable from a shell, or configure the SDK in the project's local.properties.
 
@@ -96,19 +96,19 @@ Click a folder in the [path below the tabs](screenshots/breadcrumbs.jpg) to brow
 
 Choose **Commands** or press Cmd+Shift+P. Type part of a command, such as `git`, use the arrow keys and press Return. Escape dismisses the palette. File commands appear when a file is open.
 
-Choose **Split** on the tab strip to edit two different files side by side. With one tab open, pick a second file. With several tabs, the next tab opens beside the active one. Click a pane or run **Focus Other Pane** to move between them. Save and Close act on the highlighted pane. Opening a third file replaces the active view and keeps the previous tab open. Drag the divider to resize or double-click it to center it. **Unsplit** keeps both tabs and their edits.
+Press Cmd+\ or run **Split Editor** from Commands to edit two different files side by side. With one tab open, pick a second file. With several tabs, the next tab opens beside the active one. Click a pane or run **Focus Other Pane** to move between them. Save and Close act on the highlighted pane. Opening a third file replaces the active view and keeps the previous tab open. Drag the divider to resize or double-click it to center it. **Unsplit Editor** keeps both tabs and their edits.
 
 ### Review a file and its history
 
-Choose **Diff** in the tab strip or next to a path in Git. **Unstaged** compares the index with the saved file. **Staged** compares HEAD with the index. Save first to include editor changes. Choose **Unified** or **Side by side** and use **Previous hunk** and **Next hunk** to move between changes. Colored spans mark the changed middle of paired lines.
+Run **File Diff** from Commands or choose the diff next to a path in **Tools → Git**. **Unstaged** compares the index with the saved file. **Staged** compares HEAD with the index. Save first to include editor changes. Choose **Unified** or **Side by side** and use **Previous hunk** and **Next hunk** to move between changes. Colored spans mark the changed middle of paired lines.
 
-Choose **History** to see up to 100 changes to the file along the first-parent chain. Click a commit to review its patch. Vulpin follows renames detected by Git and compares merges with their first parent. Use **Refresh** after external changes and Escape to return to the editor. Both views are read-only and support UTF-8 text patches up to 128 KiB, 800 lines and 4,096 bytes per line.
+Run **File History** from Commands to see up to 100 changes to the file along the first-parent chain. Click a commit to review its patch. Vulpin follows renames detected by Git and compares merges with their first parent. Use **Refresh** after external changes and Escape to return to the editor. Both views are read-only and support UTF-8 text patches up to 128 KiB, 800 lines and 4,096 bytes per line.
 
 ### Repository history and Git blame
 
 Open Git with Cmd+9 and choose [Repository history](screenshots/repository-history.jpg) or run **Repository History** from Commands. Select a commit, then a changed file to review its patch. Vulpin lists up to 100 commits reachable from HEAD, including merged branches. Merge patches compare against the first parent. The viewer accepts up to 2,000 paths per commit and uses the same patch limits as file history.
 
-Choose [Blame](screenshots/git-blame.jpg) on the tab strip or run **Git Blame**. It reads the tracked file on disk. Save first to include editor changes. Saved changes without a commit are highlighted as **Uncommitted**. Click a committed line to inspect [its original patch](screenshots/blame-origin.jpg), including changes before a rename. Escape returns to blame, then to the editor. Use **Refresh** after changes on disk.
+Run **Git Blame** from Commands to open [file annotations](screenshots/git-blame.jpg). It reads the tracked file on disk. Save first to include editor changes. Saved changes without a commit are highlighted as **Uncommitted**. Click a committed line to inspect [its original patch](screenshots/blame-origin.jpg), including changes before a rename. Escape returns to blame, then to the editor. Use **Refresh** after changes on disk.
 
 Blame accepts regular UTF-8 files up to 512 KiB, 10,000 lines and 4,096 bytes per line. Very long commit metadata can exceed the 4 MiB Git output limit.
 
@@ -142,7 +142,7 @@ To retire a managed checkout, stop any jobs there and close its windows. From an
 
 ### Connect a local agent
 
-Choose **Agents** in the bottom bar, then **Enable sharing** and **Copy path**. The adapter is off by default. While enabled, programs running under your account can read this project and unsaved buffers. Enable it only for trusted work. **Hide** collapses the panel. **Stop sharing** ends the session.
+Choose **Delegate**, then **Enable sharing** and **Copy path**. The adapter is off by default. While enabled, programs running under your account can read this project and unsaved buffers. Enable it only for trusted work. **Close panel** returns the space to the editor. **Stop sharing** ends the session.
 
 From the Vulpin checkout, read the open tabs and current buffer with the bundled Python client.
 
@@ -150,7 +150,7 @@ From the Vulpin checkout, read the open tabs and current buffer with the bundled
     python3 scripts/strand-agent.py "$socket" '{"op":"workspace"}'
     python3 scripts/strand-agent.py "$socket" '{"op":"snapshot"}'
 
-Review [proposed edits](screenshots/agent-review.jpg) in Vulpin. **Accept edit** changes the live buffer. Cmd+Z undoes it and Cmd+S writes it to disk. **Reject** leaves the buffer alone. **Recent** shows the last eight outcomes. See the [v1 client guide](adapter.md) for revision checks, search, Git inspection and cancellable worktree scans.
+Incoming proposals add a **Review 1** button without moving focus. Open it to see the [source location and diff](screenshots/shared-workbench-review.jpg). **Apply to buffer** changes the live text. Cmd+Z undoes it and Cmd+S writes it to disk. **Dismiss** closes the proposal. If the source changed, clear the stale proposal and ask the client to request a fresh snapshot. **Recent** shows the last eight outcomes. See the [v1 client guide](adapter.md) for revision checks, search, Git inspection and cancellable worktree scans.
 
 ## Verification
 

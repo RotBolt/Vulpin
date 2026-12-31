@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 0 · Verify the Mac preview | Partial | Signed Vulpin bundle, native screenshots, same-project memory comparison and 0.57 s median warm window appearance. First paint and cold startup remain open |
 | 1 · Engineering foundation | In progress | Living docs, macOS checks, reproducible benchmarks and reusable workspace services |
-| 2 · Daily editing | In progress | Command palette, splits, search, breadcrumbs, recent tabs, PTY sizing, K2 definitions and callable usages, reviewed rename for local and file-private functions, public member completion, opt-in live diagnostics and persistent appearance preferences landed |
+| 2 · Daily editing | In progress | Shared workbench, command palette, splits, search, breadcrumbs, recent tabs, PTY sizing, K2 definitions and callable usages, reviewed rename for local and file-private functions, public member completion, opt-in live diagnostics and persistent appearance preferences landed |
 | 3 · Git and worktrees | In progress | Staging, commits, branches, worktrees, diffs, history, blame and text conflict resolution landed. Extend conflict coverage and measure concurrent worktrees |
 | 4 · External agents | In progress | Local v1 client reads live state, proposes reviewed edits, rejects stale changes and runs cancellable worktree searches. Expand capability controls and task support |
 | 5 · Android and KMP | In progress | Synced and built two Android flavors, verified Android and JVM expect/actual resolution, and ran shared tests across both targets. Warm Compose JVM refresh and Layoutlib resource rendering verified |
@@ -21,7 +21,7 @@
 
 ## Early feasibility work
 
-Use the [Shared workbench direction](docs/design/direction.md) for the next native shell prototype. Compare the existing and proposed layouts on the same Trails checkout before changing the default.
+The [Shared workbench direction](docs/design/direction.md) is now the native shell. Extend review to multiple edits and check the layout across larger worktrees.
 
 Compare the K2 worker with language-server results for large Android and KMP projects. Measure latency and retained memory across many edited files. Exercise previews across multiple files, Android themes and resource qualifiers. Measure warm Layoutlib rendering separately from Gradle. See [research](docs/research.md).
 

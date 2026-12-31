@@ -1,10 +1,10 @@
 # Local workspace adapter v1
 
-Open a trusted project and file. In **Agents**, choose **Enable sharing** and **Copy path**. Each window gets a private Unix socket under a randomly named, owner-only directory in /tmp. Programs running as your user can find it. The endpoint grants project reads, including unsaved text. There is no per-client authorization or remote listener. Use **Stop sharing** to withdraw access, discard pending proposals, cancel searches and clear history. Re-enabling creates a new session.
+Open a trusted project and file. In **Delegate**, choose **Enable sharing** and **Copy path**. Each window gets a private Unix socket under a randomly named, owner-only directory in /tmp. Programs running as your user can find it. The endpoint grants project reads, including unsaved text. There is no per-client authorization or remote listener. Use **Stop sharing** to withdraw access, discard pending proposals, cancel searches and clear history. Re-enabling creates a new session.
 
 ## Example client
 
-From the Vulpin checkout on macOS, select a word in a disposable editor buffer. Copy the socket path in Agents, then run this example. It proposes an uppercase replacement for that selection. The panel stays open for review.
+From the Vulpin checkout on macOS, select a word in a disposable editor buffer. Copy the socket path in Delegate, then run this example. It proposes an uppercase replacement for that selection. Click **Review 1** to open the proposal while keeping the file visible.
 
 ```sh
 export STRAND_SOCKET="$(pbpaste)"

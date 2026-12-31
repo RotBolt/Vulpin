@@ -625,8 +625,16 @@ mod tests {
         let v = view.unwrap();
         cx.run_until_parked();
         cx.update_window(h.into(), |_, w, cx| {
+            assert!(!v.read(cx).show_project);
+            w.click("workbench-tools", cx);
+            w.click("tools-files", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| {
             w.click(("row", 1usize), cx);
-            w.click("Git", cx);
+            w.click("workbench-tools", cx);
+            w.click("tools-git", cx);
         })
         .unwrap();
         cx.run_until_parked();
@@ -654,7 +662,9 @@ mod tests {
             assert_eq!(v.read(cx).timeline.as_ref().unwrap().file, 0);
             w.click("Side by side", cx);
             w.press("escape", cx);
-            w.click("Blame", cx);
+            w.click("workbench-commands", cx);
+            w.input("Git Blame", cx);
+            w.press("enter", cx);
         })
         .unwrap();
         cx.run_until_parked();

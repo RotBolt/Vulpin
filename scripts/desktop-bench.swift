@@ -4,6 +4,7 @@
 // swift scripts/desktop-bench.swift examples/learning 5
 // swift scripts/desktop-bench.swift --attach <vulpin-pid> 30
 // STRAND_BENCH_FILE=src/Partition.kt swift scripts/desktop-bench.swift --registered examples/learning 5
+// STRAND_BENCH_BINARY=/absolute/path/to/vulpin swift scripts/desktop-bench.swift --registered examples/learning 5
 //
 // The first normal on-screen window is a proxy for presentation. Core Graphics
 // cannot tell us when text was painted or when the editor accepted input.
@@ -136,7 +137,12 @@ func benchmark(_ args: [String]) throws {
     guard try fixture.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else {
         throw Failure("Supply a fixture directory")
     }
-    let binary = URL(fileURLWithPath: "target/Vulpin.app/Contents/MacOS/vulpin")
+    let binaryPath = ProcessInfo.processInfo.environment["STRAND_BENCH_BINARY"]
+        ?? "target/Vulpin.app/Contents/MacOS/vulpin"
+    let binary = URL(fileURLWithPath: binaryPath).standardizedFileURL
+    guard FileManager.default.isExecutableFile(atPath: binary.path) else {
+        throw Failure("Supply an executable with STRAND_BENCH_BINARY")
+    }
     for run in 1...count {
         let app = Process()
         app.executableURL = binary

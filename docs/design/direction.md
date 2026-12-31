@@ -40,8 +40,14 @@ The proposed task model adds a target workspace or worktree, attached references
 - Microsoft's human–AI interaction guidance informed the obvious Apply, Dismiss, and Undo actions and a stale state with an explicit recovery. [Guidelines for Human–AI Interaction](https://www.microsoft.com/en-us/research/publication/guidelines-for-human-ai-interaction/)
 - Anthropic's frontend-design skill informed the restrained palette, purposeful typography, and use of actual Trails code. Its design-system skill informed the palette tokens and the default, pending, stale, applied, and dismissed review states. [Frontend design skill](https://github.com/anthropics/skills/blob/main/skills/frontend-design/SKILL.md), [Design system skill](https://github.com/anthropics/knowledge-work-plugins/blob/main/design/skills/design-system/SKILL.md)
 
-## Proposed native slice
+## Native implementation
 
-Ship one native layout behind an appearance preference. Start with the header, contextual review panel, and current command and adapter hooks. Keep build, Git, devices, and terminal reachable through the shelf or their existing shortcuts. Leave background task orchestration and importing skills for follow-up work.
+Shared workbench replaces the previous shell with a compact header, contextual review panel, and on-demand tools. Agents connect through the existing opt-in local adapter. Task orchestration and importing skills are follow-up work.
 
-Compare the existing and proposed layouts on the same Trails checkout. Check that a human can open a file, find usages, inspect a failed build, and stage a hunk entirely from the keyboard. Check that an agent proposal can be reviewed, dismissed, applied, undone, or refreshed after a buffer edit, with focus returning to the relevant location. Measure first window, input response, and app-plus-helper RSS before and after. Keep the comparison native so it measures the actual shell, renderer, and worker behavior.
+### Project Explorer and Git assistance
+
+Project Explorer remains an optional left pane. Opening it reveals the active file, and it stays open until dismissed. The command palette and breadcrumbs keep file and symbol navigation available with the pane closed.
+
+Git opens from Tools into its existing change list. Diffs, history, conflicts, and worktrees keep their dedicated views. For a future Git assistant, attach the relevant diff or selected hunks to a task and show the response beside that context. An explanation is read-only. A proposed patch or draft commit message is reviewable before the user applies it. Stage and commit remain explicit actions. The review surface can also host a GitHub Copilot integration once a connector is implemented.
+
+Compare the previous and current layouts on the same Trails checkout. Check that a human can open a file, find usages, inspect a failed build, and stage a hunk entirely from the keyboard. Check that an agent proposal can be reviewed, dismissed, applied, undone, or refreshed after a buffer edit, with focus returning to the relevant location. Measure first window, input response, and app-plus-helper RSS before and after. Keep the comparison native so it measures the actual shell, renderer, and worker behavior.

@@ -36,7 +36,7 @@ Warm launch median was **0.57 s onscreen** and **0.43 s registered**, across fiv
 
 ## What works
 
-- **Native editing** — split panes, highlighting, folding, breadcrumbs, search and command palette.
+- **Shared workbench** — code-first editing, tools on demand, and agent review beside the source. Includes splits, breadcrumbs, project search, and a command palette.
 - **Kotlin tooling** — compiler-backed definitions and callable usages, reviewed local and file-private function rename, live diagnostics and receiver completion.
 - **Git** — staging, reviewed commits, worktrees, diffs, history, blame and text conflict resolution.
 - **Build and run** — Gradle tasks, Android variants, compiler messages and detached emulators.

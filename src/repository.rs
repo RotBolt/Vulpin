@@ -733,8 +733,16 @@ mod tests {
         let v = view.unwrap();
         cx.run_until_parked();
         cx.update_window(h.into(), |_, w, cx| {
+            assert!(!v.read(cx).show_project);
+            w.click("workbench-tools", cx);
+            w.click("tools-files", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| {
             w.click(("row", 0usize), cx);
-            w.click("Git", cx);
+            w.click("workbench-tools", cx);
+            w.click("tools-git", cx);
         })
         .unwrap();
         cx.run_until_parked();
@@ -760,7 +768,8 @@ mod tests {
             "Update Kotlin value"
         );
         cx.update_window(h.into(), |_, w, cx| {
-            w.click("Project", cx);
+            w.click("workbench-tools", cx);
+            w.click("tools-files", cx);
             w.click(("row", 1usize), cx);
         })
         .unwrap();
@@ -768,8 +777,11 @@ mod tests {
         let other = cx
             .update_window(h.into(), |_, w, cx| {
                 w.click(("tab", 0usize), cx);
-                w.click("Split", cx);
-                w.click("Git", cx);
+                w.click("workbench-commands", cx);
+                w.input("Split Editor", cx);
+                w.press("enter", cx);
+                w.click("workbench-tools", cx);
+                w.click("tools-git", cx);
                 v.read(cx).tabs[1].state.entity_id()
             })
             .unwrap();

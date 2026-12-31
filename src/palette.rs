@@ -146,7 +146,12 @@ impl Studio {
             add("Gradle", "Cancel Build", "", |s, _, cx| s.cancel_build(cx));
         }
         #[cfg(unix)]
-        add("View", "Toggle Agents", "", |s, _, cx| s.toggle_agent(cx));
+        add("Agent", "Delegate to Local Agent", "", Self::show_agent);
+        #[cfg(unix)]
+        if self.agent.has_proposal() {
+            add("Agent", "Review Agent Proposal", "", Self::show_agent);
+            add("Agent", "Show Proposal Source", "", Self::open_agent_source);
+        }
         add("View", "Toggle Project", "Cmd 1", |s, _, cx| {
             s.toggle_project(cx)
         });
@@ -346,13 +351,13 @@ mod tests {
             assert!(v.read(cx).palette.is_some());
             w.press("escape", cx);
             assert!(v.read(cx).palette.is_none());
-            w.click(("row", 0usize), cx);
+            v.update(cx, |s, cx| s.open("Loop.kt".into(), w, cx));
         })
         .unwrap();
         cx.run_until_parked();
         cx.update_window(h.into(), |_, w, cx| {
             w.input("// ", cx);
-            w.click("Commands", cx);
+            w.click("workbench-commands", cx);
             w.input("GIT", cx);
             let p = v.read(cx).palette.as_ref().unwrap();
             assert!(p.state.read(cx).matched_count() >= 5);

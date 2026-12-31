@@ -104,14 +104,8 @@ fn search(
 }
 
 impl Agent {
-    pub fn label(&self) -> &'static str {
-        if self.pending.is_some() {
-            "Agents · Review"
-        } else if self.bridge.is_some() {
-            "Agents · On"
-        } else {
-            "Agents"
-        }
+    pub(super) fn has_proposal(&self) -> bool {
+        self.pending.is_some()
     }
     fn ticket(&mut self) -> io::Result<String> {
         let endpoint = self
@@ -144,12 +138,35 @@ impl Agent {
 }
 
 impl Studio {
-    pub(super) fn toggle_agent(&mut self, cx: &mut Context<Self>) {
-        self.agent.visible = !self.agent.visible;
+    pub(super) fn toggle_agent(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if self.agent.visible {
-            self.builds.visible = false;
+            self.agent.visible = false;
+            self.select(self.active, w, cx);
+        } else {
+            self.show_agent(w, cx);
         }
-        cx.notify()
+    }
+
+    pub(super) fn show_agent(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.select(self.active, w, cx);
+        self.agent.visible = true;
+        self.builds.visible = false;
+        self.visible = false;
+        self.review_focus.focus(w, cx);
+        cx.notify();
+    }
+
+    pub(super) fn open_agent_source(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(p) = &self.agent.pending
+            && self.tabs.iter().any(|tab| p.source.matches(tab, cx))
+        {
+            self.open_at(
+                p.source.path.clone(),
+                Some((p.range.clone(), p.old.clone())),
+                w,
+                cx,
+            );
+        }
     }
     fn share_window(&mut self, cx: &mut Context<Self>) {
         if self.agent.bridge.is_some() {
@@ -301,7 +318,6 @@ impl Studio {
                     line,
                 });
                 self.agent.show_history = false;
-                self.agent.visible = true;
                 cx.notify();
                 reply(json!({"status":"pending","id":id}))
             }
@@ -469,191 +485,239 @@ impl Studio {
                 None,
             );
         }
+        self.agent.visible = false;
+        self.select(self.active, w, cx);
+        self.status = self.agent.notice.clone();
         cx.notify();
     }
 }
 
 impl Agent {
-    pub fn panel(&self, cx: &Context<Studio>) -> Div {
-        let mut panel = div()
+    pub(super) fn panel(&self, studio: &Studio, cx: &Context<Studio>) -> Div {
+        use workbench::control;
+        let reviewing = self.pending.is_some();
+        let header = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .h(px(39.))
+            .px_3()
             .flex_shrink_0()
+            .border_b_1()
+            .border_color(ui_color(EDGE))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(if reviewing {
+                "Review"
+            } else {
+                "Delegate"
+            }))
+            .child(
+                control("close-agent-panel", "Close panel").on_click(cx.listener(|s, _, w, cx| {
+                    s.toggle_agent(w, cx);
+                })),
+            );
+        let mut contents = div()
+            .id("agent-workbench-content")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .px_3()
+            .py_3();
+        if let Some(p) = &self.pending {
+            let valid = studio.tabs.iter().any(|tab| p.source.matches(tab, cx));
+            let apply_id = p.source.id.clone();
+            let dismiss_id = apply_id.clone();
+            contents = contents
+                .child(div().text_size(px(17.)).font_weight(FontWeight::SEMIBOLD).child("Proposed edit"))
+                .child(div().text_color(ui_color(DIM)).child(format!(
+                    "Local agent · {} · Line {}", name(&p.source.path), p.line
+                )))
+                .child(div().text_size(px(12.)).text_color(ui_color(DIM)).child(
+                    p.source.path.display().to_string()
+                ))
+                .when(!valid, |contents| contents.child(
+                    div().px_2().py_1().bg(ui_color(0x352f27)).text_color(ui_color(0xecc585))
+                        .child("Stale proposal · The buffer changed or closed. The agent needs a fresh snapshot.")
+                ))
+                .child(
+                    div().id("proposal-preview").overflow_x_scroll().flex_shrink_0()
+                        .border_1().border_color(ui_color(EDGE)).rounded_sm().font_family(panels::MONO).text_size(px(12.))
+                        .children([
+                            ("−", &p.old, 0xffb2a1, 0x392629),
+                            ("+", &p.new, 0x99e3b2, 0x20372e),
+                        ].into_iter().filter(|(_, text, _, _)| !text.is_empty()).map(|(sign, text, color, bg)| {
+                            div()
+                                .bg(ui_color(bg))
+                                .text_color(ui_color(color))
+                                .whitespace_nowrap()
+                                .px_2()
+                                .py_1()
+                                .child(proposal_preview(sign, text))
+                        })),
+                )
+                .child(div().flex().flex_wrap().gap_1()
+                    .when(valid, |row| row
+                        .child(control("apply-agent-edit", "Apply to buffer")
+                            .bg(ui_color(0x24503a)).text_color(ui_color(0xb8f2cf))
+                            .on_click(cx.listener(move |s, _, w, cx| s.decide(&apply_id, true, w, cx))))
+                        .child(control("agent-open-source", "Show source")
+                            .on_click(cx.listener(|s, _, w, cx| s.open_agent_source(w, cx)))))
+                    .child(control("dismiss-agent-edit", if valid { "Dismiss" } else { "Clear stale proposal" })
+                        .on_click(cx.listener(move |s, _, w, cx| s.decide(&dismiss_id, !valid, w, cx)))));
+        } else {
+            if let Some(tab) = studio.tabs.get(studio.active) {
+                let editor = tab.state.read(cx);
+                let source = editor.text();
+                let selection = editor.selected_range();
+                let first = source.offset_to_point(selection.start).row + 1;
+                let location = if selection.is_empty() {
+                    format!("Line {first}")
+                } else {
+                    let last = source.offset_to_point(selection.end.saturating_sub(1)).row + 1;
+                    if last == first {
+                        format!("Selection · Line {first}")
+                    } else {
+                        format!("Selection · Lines {first}–{last}")
+                    }
+                };
+                contents = contents
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(name(tab.buffer.path())),
+                    )
+                    .child(div().text_color(ui_color(DIM)).child(location));
+            }
+            contents = contents.child(
+                div().text_color(ui_color(DIM)).child(if self.endpoint.is_some() {
+                    "Local clients on this account can read this project and unsaved changes. Edits require review."
+                } else {
+                    "Enable sharing to connect a local agent to this project and its unsaved buffers."
+                })
+            );
+            if let Some(socket) = &self.endpoint {
+                let path = socket.display().to_string();
+                contents = contents.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_1()
+                        .child(
+                            control("copy-agent-path", "Copy path").on_click(cx.listener(
+                                move |_, _, _, cx| {
+                                    cx.write_to_clipboard(ClipboardItem::new_string(path.clone()));
+                                },
+                            )),
+                        )
+                        .child(
+                            control("stop-agent-sharing", "Stop sharing").on_click(cx.listener(
+                                |s, _, _, cx| {
+                                    s.agent = Agent::default();
+                                    s.agent.visible = true;
+                                    s.agent.notice = "Sharing stopped".into();
+                                    cx.notify();
+                                },
+                            )),
+                        )
+                        .when(!self.history.is_empty(), |row| {
+                            row.child(
+                                control(
+                                    "agent-history-toggle",
+                                    if self.show_history {
+                                        "Latest"
+                                    } else {
+                                        "Recent"
+                                    },
+                                )
+                                .on_click(cx.listener(
+                                    |s, _, _, cx| {
+                                        s.agent.show_history = !s.agent.show_history;
+                                        cx.notify();
+                                    },
+                                )),
+                            )
+                        }),
+                );
+            } else if self.bridge.is_none() {
+                contents = contents.child(
+                    div().flex().child(
+                        control("enable-agent-sharing", "Enable sharing")
+                            .bg(ui_color(0x324561))
+                            .on_click(cx.listener(|s, _, _, cx| s.share_window(cx))),
+                    ),
+                );
+            }
+            if self.show_history {
+                contents = contents.children(self.history.iter().map(|(_, result)| {
+                    div()
+                        .text_size(px(12.))
+                        .text_color(ui_color(DIM))
+                        .child(result["message"].as_str().unwrap_or_default().to_string())
+                }));
+            } else if !self.notice.is_empty() {
+                contents = contents.child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(ui_color(DIM))
+                        .child(self.notice.clone()),
+                );
+            }
+        }
+        if let Some(scan) = &self.scan {
+            contents =
+                contents.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_1()
+                        .items_center()
+                        .child(format!("Searching worktree · {}", scan.query))
+                        .child(control("cancel-agent-search", "Cancel search").on_click(
+                            cx.listener(|s, _, _, cx| {
+                                s.agent.cancel_scan();
+                                cx.notify();
+                            }),
+                        )),
+                );
+        }
+        div()
+            .relative()
+            .track_focus(&studio.review_focus)
+            .flex_shrink_0()
+            .min_h_0()
             .flex()
             .flex_col()
             .border_t_1()
             .border_color(ui_color(EDGE))
-            .bg(ui_color(PANEL));
-        let mut header = div()
-            .flex()
-            .items_center()
-            .px_3()
-            .h(px(38.))
-            .gap_2()
-            .child(div().font_weight(FontWeight::SEMIBOLD).child("Agents"));
-        if let Some(socket) = &self.endpoint {
-            let path = socket.display().to_string();
-            header = header
-                .child(div().text_color(ui_color(0x99e3b2)).child("●  Local"))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .font_family(panels::MONO)
-                        .text_size(px(12.))
-                        .text_color(ui_color(DIM))
-                        .child(path.clone()),
-                )
-                .child(
-                    action("Copy path").on_click(cx.listener(move |_, _, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(path.clone()))
-                    })),
-                )
-                .when(!self.history.is_empty() && self.pending.is_none(), |d| {
-                    d.child(
-                        action(if self.show_history {
-                            "Latest"
-                        } else {
-                            "Recent"
-                        })
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            s.agent.show_history = !s.agent.show_history;
-                            cx.notify();
-                        })),
-                    )
-                })
-                .child(action("Stop sharing").on_click(cx.listener(|s, _, _, cx| {
-                    s.agent = Agent::default();
-                    s.agent.visible = true;
-                    s.agent.notice = "Sharing stopped".into();
-                    cx.notify();
-                })));
-        } else if self.bridge.is_none() {
-            let notice = "Local clients on your account can read this project and unsaved edits.";
-            header = header
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_color(ui_color(DIM))
-                        .child(notice),
-                )
-                .child(
-                    action("Enable sharing")
-                        .bg(ui_color(0x324561))
-                        .on_click(cx.listener(|s, _, _, cx| s.share_window(cx))),
-                );
-        }
-        panel = panel.child(
-            header.child(action("Hide").on_click(cx.listener(|s, _, _, cx| s.toggle_agent(cx)))),
-        );
-        if let Some(scan) = &self.scan {
-            panel = panel.child(
-                div()
-                    .px_3()
-                    .flex()
-                    .items_center()
-                    .child(
-                        div()
-                            .flex_1()
-                            .truncate()
-                            .child(format!("Searching worktree · {}", scan.query)),
-                    )
-                    .child(action("Cancel search").on_click(cx.listener(|s, _, _, cx| {
-                        s.agent.cancel_scan();
-                        cx.notify();
-                    }))),
-            );
-        }
-        if let Some(p) = &self.pending {
-            let accept_id = p.source.id.clone();
-            let reject_id = accept_id.clone();
-            panel = panel.child(
-                div()
-                    .px_3()
-                    .h(px(36.))
-                    .flex()
-                    .gap_2()
-                    .items_center()
-                    .bg(ui_color(0x293245))
-                    .child(div().text_color(ui_color(BLUE)).child("Proposed edit"))
-                    .child(div().flex_1().min_w_0().truncate().child(format!(
-                        "{}   ·   Line {}   ·   Bytes {}–{}",
-                        p.source.path.display(),
-                        p.line,
-                        p.range.start,
-                        p.range.end
-                    )))
-                    .child(action("Reject").on_click(
-                        cx.listener(move |s, _, w, cx| s.decide(&reject_id, false, w, cx)),
-                    ))
-                    .child(
-                        action("Accept edit")
-                            .bg(ui_color(0x24503a))
-                            .text_color(ui_color(0xb8f2cf))
-                            .on_click(
-                                cx.listener(move |s, _, w, cx| s.decide(&accept_id, true, w, cx)),
-                            ),
-                    ),
-            );
-            let mut lines = div()
-                .id("proposal-preview")
-                .max_h(px(154.))
-                .overflow_scroll()
-                .font_family(panels::MONO);
-            for (mark, text, color, bg) in [
-                ("−", &p.old, 0xffb2a1, 0x392629),
-                ("+", &p.new, 0x99e3b2, 0x20372e),
-            ] {
-                // Escaping controls makes whitespace-only and bidi edits visible.
-                let preview = format!("{text:?}");
-                lines = lines.child(
-                    div()
-                        .bg(ui_color(bg))
-                        .py_1()
-                        .px_3()
-                        .text_color(ui_color(color))
-                        .whitespace_nowrap()
-                        .child(format!("{mark}  {preview}")),
-                );
-            }
-            panel = panel.child(lines);
-        } else if self.show_history {
-            panel = panel.child(
-                div()
-                    .id("agent-history")
-                    .max_h(px(126.))
-                    .overflow_y_scroll()
-                    .children(self.history.iter().map(|(id, result)| {
-                        let sequence = id.rsplit('-').next().unwrap_or_default();
-                        let message = result["message"].as_str().unwrap_or_default();
-                        div()
-                            .px_3()
-                            .py_1()
-                            .flex()
-                            .gap_3()
-                            .child(
-                                div()
-                                    .text_color(ui_color(BLUE))
-                                    .child(format!("#{sequence}")),
-                            )
-                            .child(div().min_w_0().truncate().child(message.to_string()))
-                    })),
-            );
-        } else if !self.notice.is_empty() {
-            panel = panel.child(
-                div()
-                    .px_3()
-                    .pb_2()
-                    .text_color(ui_color(if self.notice.starts_with("Stale") {
-                        0xecc585
-                    } else {
-                        DIM
-                    }))
-                    .child(self.notice.clone()),
-            );
-        }
-        panel
+            .bg(ui_color(PANEL))
+            .child(header)
+            .child(contents)
     }
+}
+
+fn proposal_preview(sign: &str, text: &str) -> String {
+    let mut preview = String::new();
+    for line in text.split_inclusive('\n') {
+        preview.push_str(sign);
+        preview.push_str("  ");
+        let (content, newline) = line.strip_suffix('\n').map_or((line, false), |s| (s, true));
+        for ch in content.chars() {
+            // Render invisible change characters explicitly, preserving Kotlin punctuation.
+            if ch.is_control()
+                || ch.escape_debug().next() == Some('\\') && ch != '\\' && ch != '"' && ch != '\''
+            {
+                preview.extend(ch.escape_debug());
+            } else {
+                preview.push(ch);
+            }
+        }
+        if newline {
+            preview.push_str(" ⏎\n");
+        }
+    }
+    preview
 }
 
 #[cfg(all(test, feature = "ui-test"))]
@@ -743,16 +807,20 @@ mod tests {
                 );
                 propose(s, cx);
             });
+            assert!(!v.read(cx).agent.visible);
             w.input("new", cx);
-            w.click("Accept edit", cx);
+            w.click("workbench-review", cx);
+            w.click("dismiss-agent-edit", cx);
             assert_eq!(state.read(cx).value(), "λnew\n");
             assert_eq!(v.read(cx).agent.history[0].1["status"], "stale");
             v.update(cx, propose);
-            w.click("Reject", cx);
+            w.click("workbench-review", cx);
+            w.click("dismiss-agent-edit", cx);
             assert_eq!(state.read(cx).value(), "λnew\n");
             assert_eq!(v.read(cx).agent.history[0].1["status"], "rejected");
             v.update(cx, propose);
-            w.click("Accept edit", cx);
+            w.click("workbench-review", cx);
+            w.click("apply-agent-edit", cx);
             assert_eq!(state.read(cx).value(), "betanew\n");
             assert_eq!(v.read(cx).agent.history[0].1["status"], "accepted");
             assert_eq!(std::fs::read_to_string(&path).unwrap(), "λ\n");
@@ -773,7 +841,8 @@ mod tests {
         .unwrap();
         cx.run_until_parked();
         cx.update_window(h.into(), |_, w, cx| {
-            w.click("Accept edit", cx);
+            w.click("workbench-review", cx);
+            w.click("dismiss-agent-edit", cx);
             assert_eq!(v.read(cx).agent.history[0].1["status"], "stale");
             assert_eq!(v.read(cx).tabs[0].state.read(cx).value(), "λ\n");
             v.update(cx, |s, cx| {

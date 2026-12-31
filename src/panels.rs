@@ -20,6 +20,7 @@ pub(super) enum Panel {
     Git,
     Terminal,
     Split,
+    Review,
 }
 
 impl Render for Panel {
@@ -34,6 +35,7 @@ impl Panel {
             Self::Project | Self::Git => ("sidebar-edge", Axis::Horizontal, HandleEdge::Trailing),
             Self::Terminal => ("terminal-edge", Axis::Vertical, HandleEdge::Leading),
             Self::Split => ("split-edge", Axis::Horizontal, HandleEdge::Trailing),
+            Self::Review => ("review-edge", Axis::Horizontal, HandleEdge::Leading),
         };
         resize_handle(id, axis)
             .inside(edge)
@@ -59,6 +61,7 @@ pub(super) struct Panels {
     git: Pixels,
     terminal: Pixels,
     split: Pixels,
+    review: Pixels,
 }
 
 impl Default for Panels {
@@ -69,6 +72,7 @@ impl Default for Panels {
             git: px(306.),
             terminal: px(228.),
             split: px(0.),
+            review: px(390.),
         }
     }
 }
@@ -80,6 +84,7 @@ impl Panels {
             Panel::Git => self.git,
             Panel::Terminal => self.terminal,
             Panel::Split => self.split,
+            Panel::Review => self.review,
         }
     }
 
@@ -89,6 +94,7 @@ impl Panels {
             Panel::Git => self.git = value,
             Panel::Terminal => self.terminal = value,
             Panel::Split => self.split = value,
+            Panel::Review => self.review = value,
         }
     }
 
@@ -107,6 +113,7 @@ impl Panels {
             }
             Panel::Project => (px(156.), viewport.width - px(320.)),
             Panel::Git => (px(224.), viewport.width - px(320.)),
+            Panel::Review => (px(302.), viewport.width - px(426.)),
             Panel::Terminal => (px(100.), viewport.height - STATUS_HEIGHT - px(210.)),
         };
         value.max(min).min(max.max(px(0.)))
@@ -163,22 +170,34 @@ impl Studio {
         cx: &mut Context<Self>,
     ) {
         let mut view = w.viewport_size();
+        let sidebar = || {
+            if self.show_project {
+                self.panels.extent(
+                    if self.changes.visible {
+                        Panel::Git
+                    } else {
+                        Panel::Project
+                    },
+                    view,
+                )
+            } else {
+                px(0.)
+            }
+        };
         let size = match panel {
             Panel::Split => {
-                let sidebar = if self.show_project {
-                    self.panels.extent(
-                        if self.changes.visible {
-                            Panel::Git
-                        } else {
-                            Panel::Project
-                        },
-                        view,
-                    )
-                } else {
-                    px(0.)
-                };
-                view.width -= sidebar;
+                let sidebar = sidebar();
+                #[cfg(unix)]
+                let review = self.review_width(view, sidebar);
+                #[cfg(not(unix))]
+                let review = px(0.);
+                view.width -= sidebar + review;
                 pointer.x - sidebar
+            }
+            Panel::Review => {
+                let extent = view.width - pointer.x;
+                view.width -= sidebar();
+                extent
             }
             Panel::Project | Panel::Git => pointer.x,
             Panel::Terminal => view.height - STATUS_HEIGHT - pointer.y,
@@ -216,6 +235,14 @@ fn smaller_windows_preserve_preferences_and_editor_space() {
     );
     assert_eq!(panels.extent(Panel::Git, small), px(210.));
     assert_eq!(panels.extent(Panel::Terminal, small), px(158.));
+    assert_eq!(
+        panels.extent(Panel::Review, size(px(728.), px(600.))),
+        px(302.)
+    );
+    assert_eq!(
+        panels.extent(Panel::Review, size(px(1180.), px(760.))),
+        px(390.)
+    );
     assert_eq!(
         panels.extent(Panel::Git, size(px(900.), px(730.))),
         px(306.)

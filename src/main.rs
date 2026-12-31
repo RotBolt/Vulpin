@@ -17,6 +17,7 @@ mod retention;
 mod split;
 mod tabs;
 mod timeline;
+mod workbench;
 use panels::{Panel, Panels};
 mod picker;
 use changes::Changes;
@@ -77,6 +78,8 @@ struct Studio {
     status: String,
     root_focus: FocusHandle,
     term_focus: FocusHandle,
+    #[cfg(unix)]
+    review_focus: FocusHandle,
     shell: Option<Shell>,
     visible: bool,
     confirm: bool,
@@ -88,6 +91,7 @@ struct Studio {
     reading_patch: bool,
     open_request: u64,
     show_project: bool,
+    tools_open: bool,
     changes: Changes,
     repository: Option<repository::Screen>,
     resolution: Option<resolve::Resolution>,
@@ -105,7 +109,7 @@ impl Studio {
         w.on_window_should_close(cx, move |_, cx| {
             me.update(cx, |s, cx| s.can_close(cx)).unwrap_or(true)
         });
-        let mut s = Self {
+        let s = Self {
             #[cfg(unix)]
             devices: builds::Devices::default(),
             #[cfg(unix)]
@@ -125,6 +129,8 @@ impl Studio {
             status: "Ready".into(),
             root_focus: cx.focus_handle(),
             term_focus: cx.focus_handle(),
+            #[cfg(unix)]
+            review_focus: cx.focus_handle(),
             shell: None,
             visible: false,
             confirm: false,
@@ -135,7 +141,8 @@ impl Studio {
             inspection: None,
             reading_patch: false,
             open_request: 0,
-            show_project: true,
+            show_project: false,
+            tools_open: false,
             changes: Changes::default(),
             repository: None,
             resolution: None,
@@ -145,7 +152,6 @@ impl Studio {
             launch_start: None,
         };
         s.root_focus.focus(w, cx);
-        s.scan(PathBuf::new(), cx);
         s
     }
     fn can_close(&mut self, cx: &mut Context<Self>) -> bool {
@@ -210,6 +216,7 @@ impl Studio {
         self.crumbs = None;
         self.picker = None;
         self.palette = None;
+        self.tools_open = false;
         self.confirm = false;
         self.select_pane(i);
         self.active = i;
@@ -286,16 +293,8 @@ impl Studio {
             self.select(i, w, cx);
             return;
         }
-        // A file opened from search or the CLI should be visible in Project.
-        for folder in file
-            .path
-            .ancestors()
-            .skip(1)
-            .filter(|p| !p.as_os_str().is_empty())
-        {
-            if self.expanded.insert(folder.to_owned()) {
-                self.scan(folder.to_owned(), cx);
-            }
+        if self.show_project && !self.changes.visible {
+            self.reveal_in_project(&file.path, cx);
         }
         let state = cx.new(|cx| {
             EditorState::new(w, cx)
@@ -310,6 +309,8 @@ impl Studio {
                 && let Some(t) = s.tabs.iter_mut().find(|t| t.state == source)
             {
                 let refresh = !t.buffer.dirty() || s.confirm;
+                #[cfg(unix)]
+                let refresh = refresh || s.agent.visible;
                 t.buffer.changed();
                 #[cfg(unix)]
                 {
@@ -578,6 +579,7 @@ impl Studio {
         #[cfg(unix)]
         {
             self.builds.visible = false;
+            self.agent.visible = false;
         }
         self.term_focus.focus(w, cx);
         cx.notify()
@@ -611,6 +613,18 @@ impl Studio {
             return;
         }
         if self.picker.is_some() && self.picker_key(k, w, cx) {
+            cx.stop_propagation();
+            return;
+        }
+        if self.tools_open && k.key == "escape" {
+            self.tools_open = false;
+            cx.notify();
+            cx.stop_propagation();
+            return;
+        }
+        #[cfg(unix)]
+        if k.key == "escape" && self.agent.visible && self.review_focus.contains_focused(w, cx) {
+            self.toggle_agent(w, cx);
             cx.stop_propagation();
             return;
         }
@@ -749,134 +763,105 @@ impl Render for Studio {
         } else {
             px(0.)
         };
-        let mut rows = vec![];
-        if self.show_project && !self.changes.visible {
-            self.rows(Path::new(""), &mut rows);
-        }
         let current = self.tabs.get(self.active);
-        let sidebar = div()
-            .flex_shrink_0()
-            .bg(ui_color(PANEL))
-            .flex()
-            .flex_col()
-            .child(
+        let sidebar = self.show_project.then(|| {
+            let content = if self.changes.visible {
+                self.changes.panel(cx)
+            } else {
+                let mut rows = vec![];
+                self.rows(Path::new(""), &mut rows);
                 div()
+                    .flex_shrink_0()
+                    .bg(ui_color(PANEL))
                     .flex()
-                    .items_center()
-                    .justify_between()
-                    .px_3()
-                    .h(px(39.))
-                    .child("Project")
-                    .child(action("Refresh").on_click(cx.listener(|s, _, _, cx| {
-                        for p in s
-                            .expanded
-                            .iter()
-                            .cloned()
-                            .chain([PathBuf::new()])
-                            .collect::<Vec<_>>()
-                        {
-                            s.scan(p, cx)
-                        }
-                    }))),
-            )
-            .child(
-                div()
-                    .id("tree")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .children(rows.into_iter().enumerate().map(|(i, e)| {
-                        let p = e.path;
-                        let open = self.expanded.contains(&p);
-                        let active = current.is_some_and(|t| t.buffer.path() == p);
-                        let symbol = if e.folder {
-                            if open { "▾" } else { "▸" }
-                        } else if language(&p) == "kotlin" {
-                            "K"
-                        } else {
-                            "·"
-                        };
+                    .flex_col()
+                    .child(
                         div()
-                            .id(("row", i))
-                            .test_support()
-                            .cursor_pointer()
-                            .h(px(27.))
                             .flex()
                             .items_center()
-                            .pl(px(12. + 14. * (p.components().count() - 1) as f32))
-                            .gap_2()
-                            .when(active, |d| d.bg(ui_color(0x324561)))
-                            .hover(|d| d.bg(ui_color(0x313945)))
-                            .child(
-                                div()
-                                    .text_color(ui_color(if symbol == "K" {
-                                        0xcaabff
-                                    } else {
-                                        DIM
-                                    }))
-                                    .child(symbol),
-                            )
-                            .child(div().truncate().child(name(&p)))
-                            .on_click(cx.listener(move |s, _, w, cx| {
-                                if e.folder {
-                                    if !s.expanded.remove(&p) {
-                                        s.expanded.insert(p.clone());
-                                        s.scan(p.clone(), cx)
-                                    }
-                                    cx.notify()
-                                } else {
-                                    s.open(p.clone(), w, cx)
+                            .justify_between()
+                            .px_3()
+                            .h(px(39.))
+                            .child("Project")
+                            .child(action("Refresh").on_click(cx.listener(|s, _, _, cx| {
+                                for p in s
+                                    .expanded
+                                    .iter()
+                                    .cloned()
+                                    .chain([PathBuf::new()])
+                                    .collect::<Vec<_>>()
+                                {
+                                    s.scan(p, cx)
                                 }
-                            }))
-                    })),
-            );
-        let sidebar = if self.changes.visible {
-            self.changes.panel(cx)
-        } else {
-            sidebar
-        };
-        let sidebar = sidebar
-            .relative()
-            .w(width)
-            .overflow_hidden()
-            .child(panel.handle(cx));
-        let bar = div()
-            .h(px(44.))
-            .flex_shrink_0()
-            .flex()
-            .items_center()
-            .px_3()
-            .gap_2()
-            .bg(ui_color(PANEL))
-            .border_b_1()
-            .border_color(ui_color(EDGE))
-            .child(
-                div()
-                    .text_color(ui_color(BLUE))
-                    .font_weight(FontWeight::BOLD)
-                    .child("◩  Vulpin"),
-            )
-            .child(div().text_color(ui_color(DIM)).child("/"))
-            .child(div().min_w_0().truncate().child(name(&self.project.0)))
-            .child(div().flex_1())
-            .child(action("Commands").on_click(cx.listener(|s, _, w, cx| s.show_palette(w, cx))))
-            .child(
-                action("Go to File")
-                    .on_click(cx.listener(|s, _, w, cx| s.show_picker(Mode::Files, w, cx))),
-            )
-            .child(
-                action("Find in Files")
-                    .on_click(cx.listener(|s, _, w, cx| s.show_picker(Mode::Text, w, cx))),
-            )
-            .child(action("Open project").on_click(cx.listener(|s, _, _, cx| s.choose(cx))))
-            .child(action("+ File").on_click(cx.listener(|s, _, w, cx| s.new_file(w, cx))))
-            .child(action("Save").on_click(cx.listener(|s, _, w, cx| s.save(w, cx))))
-            .child(
-                action("Preferences")
-                    .on_click(cx.listener(|s, _, w, cx| s.show_preferences(w, cx))),
-            );
-        let tabs = self.tab_strip(cx);
-        let mut body = div().flex_1().min_w_0().flex().flex_col().child(tabs);
+                            }))),
+                    )
+                    .child(
+                        div()
+                            .id("tree")
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .children(rows.into_iter().enumerate().map(|(i, e)| {
+                                let p = e.path;
+                                let open = self.expanded.contains(&p);
+                                let active = current.is_some_and(|t| t.buffer.path() == p);
+                                let symbol = if e.folder {
+                                    if open { "▾" } else { "▸" }
+                                } else if language(&p) == "kotlin" {
+                                    "K"
+                                } else {
+                                    "·"
+                                };
+                                div()
+                                    .id(("row", i))
+                                    .test_support()
+                                    .cursor_pointer()
+                                    .h(px(27.))
+                                    .flex()
+                                    .items_center()
+                                    .pl(px(12. + 14. * (p.components().count() - 1) as f32))
+                                    .gap_2()
+                                    .when(active, |d| d.bg(ui_color(0x324561)))
+                                    .hover(|d| d.bg(ui_color(0x313945)))
+                                    .child(
+                                        div()
+                                            .text_color(ui_color(if symbol == "K" {
+                                                0xcaabff
+                                            } else {
+                                                DIM
+                                            }))
+                                            .child(symbol),
+                                    )
+                                    .child(div().truncate().child(name(&p)))
+                                    .on_click(cx.listener(move |s, _, w, cx| {
+                                        if e.folder {
+                                            if !s.expanded.remove(&p) {
+                                                s.expanded.insert(p.clone());
+                                                s.scan(p.clone(), cx)
+                                            }
+                                            cx.notify()
+                                        } else {
+                                            s.open(p.clone(), w, cx)
+                                        }
+                                    }))
+                            })),
+                    )
+            };
+            content
+                .relative()
+                .w(width)
+                .overflow_hidden()
+                .child(panel.handle(cx))
+        });
+        let bar = self.workbench_header(cx);
+        #[cfg(unix)]
+        let review_width = self.review_width(viewport, width);
+        #[cfg(not(unix))]
+        let review_width = px(0.);
+        let mut body = div().flex_1().min_w_0().min_h_0().flex().flex_col();
+        if self.tabs.len() > 1 {
+            body = body.child(self.tab_strip(cx));
+        }
         if current.is_some() {
             body = body.child(self.breadcrumbs(cx));
         }
@@ -909,7 +894,7 @@ impl Render for Studio {
             )
         }
         body = body.child(if current.is_some() {
-            self.editors(viewport, width, cx)
+            self.editors(viewport, width + review_width, cx)
         } else {
             div()
                 .flex_1()
@@ -922,9 +907,13 @@ impl Render for Studio {
                 .child(
                     div()
                         .text_color(ui_color(DIM))
-                        .child("Select a source file in Project"),
+                        .child("Open a file to start working"),
                 )
-                .child(action("Open folder…").on_click(cx.listener(|s, _, _, cx| s.choose(cx))))
+                .child(
+                    action("Go to File  ⌘P")
+                        .on_click(cx.listener(|s, _, w, cx| s.show_picker(Mode::Files, w, cx))),
+                )
+                .child(action("Open project…").on_click(cx.listener(|s, _, _, cx| s.choose(cx))))
         });
         #[cfg(unix)]
         if self.builds.visible {
@@ -933,8 +922,12 @@ impl Render for Studio {
                 &self.devices,
                 cx,
             ));
-        } else if self.agent.visible {
-            body = body.child(self.agent.panel(cx));
+        } else if self.agent.visible && review_width == px(0.) {
+            body = body.child(
+                self.agent
+                    .panel(self, cx)
+                    .h(self.panels.extent(Panel::Terminal, viewport)),
+            );
         }
         if self.visible
             && let Some(t) = &mut self.shell
@@ -983,6 +976,23 @@ impl Render for Studio {
                     .child(Panel::Terminal.handle(cx)),
             );
         }
+        let canvas = div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .when_some(sidebar, |d, sidebar| d.child(sidebar))
+            .child(body);
+        #[cfg(unix)]
+        let canvas = canvas.when(review_width > px(0.), |d| {
+            d.child(
+                self.agent
+                    .panel(self, cx)
+                    .w(review_width)
+                    .border_t_0()
+                    .border_l_1()
+                    .child(Panel::Review.handle(cx)),
+            )
+        });
         div()
             .track_focus(&self.root_focus)
             // GPUI handles its macOS Replace shortcut before raw key events.
@@ -1003,57 +1013,9 @@ impl Render for Studio {
             .bg(ui_color(BG))
             .text_color(ui_color(INK))
             .child(bar)
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .when(self.show_project, |d| d.child(sidebar))
-                    .child(body),
-            )
-            .child(
-                div()
-                    .flex()
-                    .h(panels::STATUS_HEIGHT)
-                    .flex_shrink_0()
-                    .items_center()
-                    .bg(ui_color(PANEL))
-                    .px_2()
-                    .gap_3()
-                    .child(
-                        action("Project").on_click(cx.listener(|s, _, _, cx| s.toggle_project(cx))),
-                    )
-                    .child(action("Git").on_click(cx.listener(|s, _, _, cx| s.toggle_git(cx))))
-                    .map(|bar| {
-                        #[cfg(unix)]
-                        let bar = bar
-                            .child(
-                                action(self.builds.label())
-                                    .on_click(cx.listener(|s, _, w, cx| s.toggle_build(w, cx))),
-                            )
-                            .child(
-                                action(self.agent.label())
-                                    .on_click(cx.listener(|s, _, _, cx| s.toggle_agent(cx))),
-                            );
-                        bar
-                    })
-                    .child(
-                        action("Terminal  ⌥F12")
-                            .on_click(cx.listener(|s, _, w, cx| s.terminal(w, cx))),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .truncate()
-                            .text_color(ui_color(DIM))
-                            .child(self.status.clone()),
-                    )
-                    .child(
-                        current
-                            .map(|t| language(t.buffer.path()))
-                            .unwrap_or("UTF-8"),
-                    ),
-            )
+            .child(canvas)
+            .when(self.tools_open, |d| d.child(self.tool_shelf(cx)))
+            .child(self.workbench_status(cx))
     }
 }
 fn launch(project: Project, initial: Option<(PathBuf, Instant)>, cx: &mut App) {
@@ -1162,8 +1124,16 @@ mod workflow {
         let v = view.unwrap();
         cx.run_until_parked();
         cx.update_window(h.into(), |_, w, cx| {
+            assert!(!v.read(cx).show_project);
+            w.click("workbench-tools", cx);
+            w.click("tools-files", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| {
             w.click(("row", 0usize), cx);
-            w.click("Git", cx);
+            w.click("workbench-tools", cx);
+            w.click("tools-git", cx);
         })
         .unwrap();
         cx.run_until_parked();
@@ -1235,7 +1205,9 @@ mod workflow {
         cx.run_until_parked();
         assert_eq!(git(&["show", ":Loop.kt"]), b"val n = 2\n");
         cx.update_window(h.into(), |_, w, cx| {
-            w.click("Diff", cx);
+            w.click("workbench-commands", cx);
+            w.input("File Diff", cx);
+            w.press("enter", cx);
         })
         .unwrap();
         cx.run_until_parked();
@@ -1283,6 +1255,13 @@ mod workflow {
         let v = view.unwrap();
         cx.run_until_parked();
         cx.update_window(h.into(), |_, w, cx| {
+            assert!(!v.read(cx).show_project);
+            w.click("workbench-tools", cx);
+            w.click("tools-files", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| {
             assert_eq!(v.read(cx).folders[Path::new("")].len(), 2);
             w.drag(point(px(236.), px(160.)), point(px(335.), px(160.)), cx);
             assert_eq!(
@@ -1299,7 +1278,13 @@ mod workflow {
             w.click(("input", editor.entity_id()), cx);
             w.input("val strand = 42", cx);
             assert_eq!(editor.read(cx).value(), "val strand = 42");
-            w.click("Split", cx);
+            w.click("workbench-commands", cx);
+            w.input("Split Editor", cx);
+            w.press("enter", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| {
             assert!(v.read(cx).picker.is_some());
             w.press("escape", cx);
             w.click(("row", 1usize), cx);
@@ -1316,13 +1301,33 @@ mod workflow {
             w.click(("input", second), cx);
             assert_eq!(v.read(cx).active, 1);
             w.input("second", cx);
-            w.click("Unsplit", cx);
+            w.click("workbench-commands", cx);
+            w.input("Unsplit Editor", cx);
+            w.press("enter", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| {
             assert!(v.read(cx).split.is_none());
-            w.click("Split", cx);
+            w.click("workbench-commands", cx);
+            w.input("Split Editor", cx);
+            w.press("enter", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| {
+            let first = v.read(cx).tabs[0].state.entity_id();
             w.click(("tab", 0usize), cx);
             assert_eq!(v.read(cx).tabs[1].state.read(cx).value(), "second");
             assert_eq!(v.read(cx).tabs[0].state.entity_id(), first);
-            w.click("Close ×", cx);
+            w.press(
+                if cfg!(target_os = "macos") {
+                    "cmd-w"
+                } else {
+                    "ctrl-w"
+                },
+                cx,
+            );
             assert!(v.read(cx).confirm);
             assert_eq!(v.read(cx).tabs.len(), 2);
             w.click("Save file", cx);
@@ -1357,7 +1362,14 @@ mod workflow {
         });
         let weak = cx.update(|cx| v.read(cx).tabs[0].state.downgrade());
         cx.update_window(h.into(), |_, w, cx| {
-            w.click("Close ×", cx);
+            w.press(
+                if cfg!(target_os = "macos") {
+                    "cmd-w"
+                } else {
+                    "ctrl-w"
+                },
+                cx,
+            );
             w.render_frame(cx);
         })
         .unwrap();

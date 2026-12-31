@@ -75,11 +75,19 @@ impl Studio {
         let load = cx.spawn(async move |me, cx| {
             let result = task.await;
             let _ = me.update(cx, |s, cx| {
+                let current = s.tabs.get(s.active).map(|tab| tab.buffer.path());
                 if s.open_request == request
                     && let Some(menu) = &mut s.crumbs
                 {
                     match result {
                         Ok(rows) => {
+                            menu.selected = current
+                                .and_then(|file| {
+                                    rows.iter().position(|e| file.starts_with(&e.path))
+                                })
+                                .unwrap_or(0);
+                            menu.scroll
+                                .scroll_to_item(menu.selected, ScrollStrategy::Nearest);
                             menu.listing = Some(rows);
                             menu.message = "Empty folder".into();
                         }
@@ -209,22 +217,26 @@ impl Studio {
             .items_center()
             .child(segments);
         if self.crumbs.is_none() {
-            bar = bar.child(
-                div()
-                    .id("crumb-file")
-                    .test_support()
-                    .max_w(relative(0.55))
-                    .flex_shrink_0()
-                    .truncate()
-                    .px_1()
-                    .py_1()
-                    .cursor_pointer()
-                    .rounded_sm()
-                    .hover(|d| d.bg(ui_color(EDGE)))
-                    .text_color(ui_color(INK))
-                    .child(name(file))
-                    .on_click(cx.listener(|s, _, w, cx| s.show_crumbs(w, cx))),
-            );
+            bar = bar
+                .child(
+                    div()
+                        .id("crumb-file")
+                        .test_support()
+                        .max_w(relative(0.55))
+                        .flex_shrink_0()
+                        .truncate()
+                        .px_1()
+                        .py_1()
+                        .cursor_pointer()
+                        .rounded_sm()
+                        .hover(|d| d.bg(ui_color(EDGE)))
+                        .text_color(ui_color(INK))
+                        .child(name(file))
+                        .on_click(cx.listener(|s, _, w, cx| s.show_crumbs(w, cx))),
+                )
+                .when(self.tabs[self.active].buffer.dirty(), |d| {
+                    d.child(div().text_color(ui_color(BLUE)).child(" ●"))
+                });
         } else {
             bar = bar.child(div().flex_1()).child(
                 action("Esc").on_click(cx.listener(|s, _, w, cx| s.select(s.active, w, cx))),
@@ -349,6 +361,10 @@ mod tests {
             );
             w.press("left", cx);
             assert_eq!(v.read(cx).crumbs.as_ref().unwrap().dir, Path::new("src"));
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| {
             w.press("down", cx);
             w.press("right", cx);
         })
@@ -373,7 +389,15 @@ mod tests {
             assert!(s.crumbs.is_none());
             assert!(s.tabs[0].buffer.dirty());
             w.click(("crumb", 1usize), cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| {
             w.click(("crumb-entry", 0usize), cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| {
             w.click(("crumb-entry", 0usize), cx);
             assert_eq!(v.read(cx).active, 0);
             w.click(("crumb", 0usize), cx);

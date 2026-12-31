@@ -25,7 +25,7 @@ def call(endpoint, request):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("socket", help="Copy path in Vulpin's Agents panel")
+    parser.add_argument("socket", help="Copy path in Vulpin's Delegate panel")
     parser.add_argument("request", nargs="?", help="One JSON object, otherwise read JSON lines")
     args = parser.parse_args()
     inputs = [args.request] if args.request is not None else sys.stdin

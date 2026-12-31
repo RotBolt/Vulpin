@@ -610,8 +610,11 @@ mod tests {
         );
         let v = view.unwrap();
         cx.run_until_parked();
-        cx.update_window(h.into(), |_, w, cx| w.click("Git", cx))
-            .unwrap();
+        cx.update_window(h.into(), |_, w, cx| {
+            w.click("workbench-tools", cx);
+            w.click("tools-git", cx);
+        })
+        .unwrap();
         cx.run_until_parked();
         cx.update_window(h.into(), |_, w, cx| w.click(("resolve", 0usize), cx))
             .unwrap();
@@ -629,7 +632,14 @@ mod tests {
             assert_eq!(fs::read(&file).unwrap(), before);
             w.click(("resolve", 0usize), cx);
             assert!(v.read(cx).status.contains("Save your edits"));
-            w.click("Save", cx);
+            w.press(
+                if cfg!(target_os = "macos") {
+                    "cmd-s"
+                } else {
+                    "ctrl-s"
+                },
+                cx,
+            );
         })
         .unwrap();
         cx.run_until_parked();
