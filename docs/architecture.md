@@ -1,5 +1,7 @@
 # Vulpin architecture
 
+The native [workbench](../src/workbench.rs) opens the folder tree on the left and keeps the process-backed workspace tools in a resizable bottom dock. A local agent proposal opens beside the editor on wide windows. Tool selection reveals the existing session instead of allocating another frontend, worker or terminal process.
+
 ## Current ownership
 
 | Boundary | Responsibility |

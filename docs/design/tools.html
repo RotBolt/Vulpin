@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vulpin · From source to device</title>
+<style>
+:root{color-scheme:light;--ink:#202820;--muted:#566156;--line:#d8ddd2;--paper:#fbfcf8;--surface:#f0f3eb;--green:#2f5d44;--accent:#e3efe4;--red:#86463a;--warning:#faede0;--mono:Menlo,Consolas,monospace;--sans:"Avenir Next",system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:#e9ede3;color:var(--ink);font:500 14px/1.45 var(--sans)}main{max-width:1360px;margin:35px auto;padding:0 36px}h1,h2,h3,p{margin:0}h1{font-weight:650;font-size:clamp(34px,4vw,56px);letter-spacing:-.06em;line-height:1.07}header>p{color:var(--muted);margin-top:8px}h2{font-size:20px;letter-spacing:-.025em}h3{font-size:13px}a{color:var(--green)}
+button,input,select{font:inherit}button{padding:6px 10px;color:inherit;border:1px solid var(--line);background:var(--paper);border-radius:5px;cursor:pointer}button:hover{background:var(--accent)}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--green);outline-offset:2px}button:disabled{opacity:.48;cursor:default}button[aria-pressed="true"]{background:var(--accent);color:var(--green);border-color:#819e84;font-weight:700}
+.nav{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 12px}.nav button{min-width:92px}.window{background:var(--paper);border:1px solid var(--line);border-radius:10px;overflow:hidden;box-shadow:0 12px 30px #25372812}.bar{display:flex;align-items:center;gap:12px;padding:11px 16px;background:var(--surface);border-bottom:1px solid var(--line);min-height:48px}.bar .status{margin-left:auto;color:var(--muted);font-size:12px}.bar .target{font:12px var(--mono);color:var(--green)}
+.canvas{display:flex;flex-direction:column;min-height:460px}.canvas[data-tool="project"]{display:grid;grid-template-columns:minmax(230px,27%) minmax(0,1fr)}.canvas[data-tool="project"] .panel{grid-column:1;grid-row:1;border-left:0;border-right:1px solid var(--line)}.canvas[data-tool="project"] .editor{grid-column:2;grid-row:1}.canvas:not([data-tool="project"]) .panel{border-left:0;border-top:1px solid var(--line);min-height:175px}.canvas:not([data-tool="project"]) .editor{flex:1}.editor{min-width:0;overflow:auto}.crumb{font-size:12px;color:var(--muted);padding:15px 18px}.source{counter-reset:line;list-style:none;margin:0;padding:0 0 18px}.source li{font:13px/26px var(--mono);white-space:pre;min-width:max-content;padding-right:16px}.source li:before{counter-increment:line;content:counter(line);width:52px;text-align:right;padding-right:13px;display:inline-block;color:var(--muted);font-size:11px}.hot{background:var(--accent);box-shadow:inset 3px 0 var(--green)}.keyword{color:#6b4c79}
+.panel{min-width:0;border-left:1px solid var(--line);background:#f6f8f2;padding:18px 19px}.panel h2{margin-bottom:5px}.sub{font-size:12px;color:var(--muted);margin:3px 0 13px}.row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-top:1px solid var(--line)}.row>div{min-width:0}.row small,.panel small{display:block;color:var(--muted);overflow-wrap:anywhere}.actions{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.primary{background:var(--green);border-color:var(--green);color:white;font-weight:650}.primary:hover{background:#254b37}.block{margin-top:14px}.file{display:block;width:100%;text-align:left;margin-top:6px;overflow-wrap:anywhere}.empty{padding:9px;background:var(--surface);color:var(--muted)}.issue{padding:8px 10px;background:var(--warning);color:var(--red);border-left:3px solid var(--red)}.mono{font:12px/1.55 var(--mono);overflow:auto}.diff{border:1px solid var(--line);border-radius:5px;overflow:auto;margin-top:9px}.diff pre{min-width:max-content;margin:0;padding:6px 8px;font:11px var(--mono)}.minus{background:#f9e9e4;color:var(--red)}.plus{background:var(--accent);color:var(--green)}
+dialog{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:18px;width:min(430px,calc(100% - 36px));color:var(--ink)}dialog::backdrop{background:#24301f66}dialog input{width:100%;margin:12px 0}.details{border-top:1px solid var(--line);margin-top:15px;padding-top:8px;color:var(--muted)}summary{cursor:pointer;color:var(--ink)}select,input{max-width:100%;border:1px solid var(--line);border-radius:4px;padding:5px;background:var(--paper);color:inherit}footer{margin-top:11px;color:var(--muted);display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:12px}
+@media(max-width:850px){main{margin-top:20px;padding:0 14px}.canvas[data-tool="project"]{grid-template-columns: minmax(160px,32%) minmax(0,1fr)}.panel{border-left:0;border-top:1px solid var(--line)}.bar{flex-wrap:wrap}.bar .status{margin-left:0}}
+</style></head>
+<body><main>
+<header><h1>From source to device</h1><p>A Shared workbench walkthrough in Trails. Actions use sample data.</p></header>
+
+<section class="window" aria-label="Trails workspace walkthrough">
+  <div class="bar"><button data-tool="project">Project</button><strong>Trails</strong><span class="target" id="target"></span><span class="status" role="status" id="announcement"></span></div>
+  <div class="canvas"><section class="editor" aria-label="Source editor"><div class="crumb" id="crumb"></div><ol class="source" id="source"></ol></section><section class="panel" id="panel" aria-label="Active tool"></section></div>
+<nav class="bar nav" style="margin:0;border:0;border-top:1px solid var(--line)" aria-label="Bottom tools" id="nav"></nav>
+</section>
+<footer><span>Switch tools to follow the same file, change, and build target.</span><a href="tool-workflows.md">Research and interaction rules</a></footer>
+</main><dialog id="file-picker" aria-labelledby="picker-title"><h2 id="picker-title"></h2><label for="find">Filter files</label><input id="find" placeholder="Type a file name" autocomplete="off"><div id="find-results"></div><div class="actions"><button data-action="close-picker">Back to project</button></div></dialog><script>
+(() => {
+  const state={tab:'project',file:'Trail.kt',target:'demoDebug',inspected:false,refs:false,build:'idle',fail:true,device:false,installed:false,review:false,staged:false,preview:false,terminal:''};
+  const tools={project:'Project',git:'Git',build:'Build',kotlin:'Kotlin',devices:'Devices',preview:'Preview',terminal:'Terminal'};
+  const trail=['package trails','','data class Trail(val name: String, val distanceKm: Int)','','fun trailLabel(trail: Trail): String {','    val distance = trail.distanceKm','    return "${trail.name} · $distance km"','}','','fun shortTrail(trail: Trail): Boolean = trail.distanceKm < 5'];
+  const tests=['package trails','','import kotlin.test.Test','import kotlin.test.assertEquals','','class TrailTest {','    @Test fun labelIncludesDistance() {','        assertEquals("Mirror Lake · 3 km", trailLabel(Trail("Mirror Lake", 3)))','    }','}'];
+  const el=id=>document.getElementById(id);
+  const btn=(action,label,primary=false)=>'<button data-action="'+action+'"'+(primary?' class="primary"':'')+'>'+label+'</button>';
+  const row=(name,detail,control='')=>'<div class="row"><div><strong>'+name+'</strong><small>'+detail+'</small></div>'+control+'</div>';
+  const subtitle=value=>'<p class="sub">'+value+'</p>';
+  function render(){
+    document.querySelector('.canvas').dataset.tool=state.tab;
+    document.querySelector('[data-tool=project]').setAttribute('aria-pressed',String(state.tab==='project'));
+    el('nav').innerHTML=Object.entries(tools).filter(([id])=>id!=='project').map(([id,name])=>'<button data-tool="'+id+'" aria-pressed="'+(state.tab===id)+'">'+name+'</button>').join('');
+    el('target').textContent=':app / '+state.target;
+    el('crumb').textContent='shared / '+(state.file==='Trail.kt'?'commonMain':'commonTest')+' / trails / '+state.file;
+    el('source').replaceChildren(...(state.file==='Trail.kt'?trail:tests).map((line,i)=>{const node=document.createElement('li');node.textContent=line||' ';if(state.tab==='kotlin'&&(i===4||i===5||i===6))node.className='hot';return node;}));
+    let view='<h2>'+tools[state.tab]+'</h2>';
+    if(state.tab==='project'){
+      view+=subtitle('Trails')
+        +'<div class="actions">'+btn('find-file','Find file ⌘P')+btn('open-files','Open files ⌘E')+'</div>'
+        +'<details open><summary>shared</summary><div style="padding-left:14px"><details open><summary>src</summary>'
+        +'<div style="padding-left:14px"><details open><summary>commonMain / kotlin / trails</summary>'
+        +'<button class="file" data-action="trail">Trail.kt</button></details>'
+        +'<details><summary>commonTest / kotlin / trails</summary>'
+        +'<button class="file" data-action="tests">TrailTest.kt</button></details></div></details></div></details>';
+    }
+    if(state.tab==='git'){
+      view+=subtitle('main · '+(state.staged?'1 staged change':'1 change to review'))
+        +row('Trail.kt','shared/commonMain/kotlin/trails',btn('review','Review change',true))
+        +(state.review?'<div class="diff"><pre class="minus">− return "${trail.name} · $distance km"</pre><pre class="plus">+ return "${trail.name} · ${trail.distanceKm} km"</pre></div><div class="actions">'+btn('stage',state.staged?'Unstage hunk':'Stage hunk',true)+'</div>':'')
+        +'<details class="details"><summary>Commit and worktree options</summary><p>Review the staged diff before committing. A local agent can propose edits through Delegate.</p></details>';
+    }
+    if(state.tab==='build'){
+      view+=subtitle('Select the compilation to build or inspect.')
+        +row('Selected target','Android app · '+state.target,'<label><span class="sub">Variant </span><select id="variant"><option>demoDebug</option><option>fullDebug</option></select></label>')
+        +'<div class="actions">'+btn('build',state.build==='failed'?'Retry target':'Run selected target',true)+btn('devices','Open Devices')+'</div>'
+        +(state.build==='failed'?'<p class="issue">Sample build failed · Type mismatch in '+state.file+'. '+btn('kotlin','Inspect in Kotlin')+'</p>':state.build==='passed'?'<p class="empty">Sample build passed · '+state.target+'</p>':'')
+        +'<details class="details"><summary>Gradle tasks and output</summary><p class="mono">:app:assemble'+(state.target==='demoDebug'?'DemoDebug':'FullDebug')+'</p></details>';
+    }
+    if(state.tab==='kotlin'){
+      view+=subtitle(state.file+' · Current source selection')
+        +'<div class="actions">'+btn('inspect','Inspect at caret',true)+btn('references','Find usages')+'</div>'
+        +(state.inspected?row(state.file==='Trail.kt'?'trailLabel: String':'labelIncludesDistance: Unit',state.build==='failed'?'Sample source diagnostic remains':'Sample analysis · no compiler errors'):'')
+        +(state.refs?row('MainActivity.kt','App source · trailLabel call',btn('trail','Show declaration')):'')
+        +'<details class="details"><summary>Compiler scope</summary><p>'+state.target+' · Includes unsaved buffers.</p></details>';
+    }
+    if(state.tab==='devices'){
+      view+=subtitle('Deploy '+state.target+' to an online device.')
+        +'<div class="block"><h3>Ready to run</h3>'+(state.device?row('Pixel 9','emulator-5554 · online',btn('install','Build & run',true)):'<p class="empty">No online device in this walkthrough.</p>')+'</div>'
+        +'<div class="block"><h3>Virtual devices</h3>'+row('Pixel 9 · API 36',state.device?'Started by this workspace':'Configured AVD',btn('device',state.device?'Stop emulator':'Start emulator'))+'</div>'
+        +(state.installed?'<p class="empty">Sample deployment completed for '+state.target+'.</p>':'');
+    }
+    if(state.tab==='preview'){
+      view+=subtitle('Render the saved Compose sample.')
+        +btn('render','Render preview',true)+(state.preview?'<div class="block empty"><strong>Mirror Lake</strong><br>3 km loop · Easy</div>':'');
+    }
+    if(state.tab==='terminal'){
+      view+=subtitle('One shell session in the Trails project.')
+        +'<label for="terminal">Sample command</label><div class="actions"><input id="terminal" value="pwd">'+btn('terminal','Run sample')+'</div><pre class="mono" id="terminal-result"></pre>';
+    }
+    el('panel').innerHTML=view;
+    if(el('variant')){el('variant').value=state.target;el('variant').onchange=e=>{state.target=e.target.value;state.build='idle';say('Selected '+state.target);render();el('variant').focus();};}
+    if(el('terminal-result'))el('terminal-result').textContent=state.terminal;
+  }
+  function say(text){el('announcement').textContent=text;}
+  document.addEventListener('click',event=>{
+    const button=event.target.closest('button');if(!button)return;
+    const action=button.dataset.action;
+    if(button.dataset.tool) state.tab=button.dataset.tool;
+    if(action==='find-file'||action==='open-files'){
+      el('picker-title').textContent=action==='find-file'?'Find file':'Open files';
+      el('find').value='';
+      filterFiles();
+      el('file-picker').showModal();
+      el('find').focus();
+      return;
+    }
+    if(action==='close-picker'){el('file-picker').close();return;}
+    if(el('file-picker').open)el('file-picker').close();
+    if(action==='trail'||action==='tests'){state.file=action==='trail'?'Trail.kt':'TrailTest.kt';state.refs=false;state.inspected=false;say('Opened '+state.file);}
+    if(action==='review')state.review=true;
+    if(action==='stage'){state.staged=!state.staged;say(state.staged?'Sample hunk staged':'Sample hunk unstaged');}
+    if(action==='build'){state.build=state.fail?'failed':'passed';state.fail=false;say('Sample target '+state.build);}
+    if(action==='devices'||action==='kotlin')state.tab=action;
+    if(action==='inspect')state.inspected=true;
+    if(action==='references'){state.file='Trail.kt';state.refs=true;}
+    if(action==='device'){state.device=!state.device;if(!state.device)state.installed=false;say(state.device?'Sample device online':'Sample emulator stopped');}
+    if(action==='install'){state.installed=true;state.build='passed';say('Sample build and install complete');}
+    if(action==='render'){state.preview=true;say('Sample preview ready');}
+    if(action==='terminal'){const command=el('terminal').value.trim();state.terminal=command==='pwd'?'/workspace/Trails':'This preview only shows sample output for pwd.';}
+    render();
+    const selector=button.dataset.tool?'[data-tool="'+button.dataset.tool+'"]':action?'[data-action="'+action+'"]':'';
+    if(selector)document.querySelector(selector)?.focus();
+  });
+  function filterFiles(){
+    const query=el('find').value.toLowerCase();
+    el('find-results').innerHTML=[['Trail.kt','trail'],['TrailTest.kt','tests']]
+      .filter(([file])=>file.toLowerCase().includes(query)).map(([file,action])=>btn(action,file)).join(' ');
+  }
+  el('find').oninput=filterFiles;
+  el('find').onkeydown=event=>{if(event.key==='Enter')el('find-results').querySelector('button')?.click();};
+  render();
+})();
+</script></body></html>

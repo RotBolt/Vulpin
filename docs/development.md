@@ -2,6 +2,15 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2026-12-31 · Native Shared workbench and tool dock
+
+- Started at `bebb17f`. Replaced the editor chrome with a compact header, on-demand tools, and contextual agent review. Kept the familiar Project tree on the left and moved Git to the bottom alongside Build, Kotlin, Devices, Preview, and Terminal. Project folders load when the tree opens. Existing shortcuts, split editors, staging, and the revision-checked local adapter stay available.
+- Compared the [interactive prototype](design/tools.html) with the signed native app. The [research and acceptance criteria](design/tool-workflows.md) trace the tool grouping and actions to public sources. Used Computer Use in a disposable Trails checkout to verify that [Project remains visible beside the bottom dock](screenshots/shared-workbench-project-git.jpg), [stage a real hunk](screenshots/shared-workbench-git-staged.jpg), inspect [the selected Gradle target](screenshots/shared-workbench-build-target.jpg), and [build the demoDebug APK](screenshots/shared-workbench-build-output.jpg).
+- Resolved [`trailLabel` to `String` with K2](screenshots/shared-workbench-kotlin-tools.jpg) and found its call in the selected compilation. Discovered the configured AVD and [installed and launched Trails](screenshots/shared-workbench-deploy.jpg) in an owned read-only emulator, then stopped it. Ran [`pwd` in the native terminal](screenshots/shared-workbench-terminal.jpg). Rendered [the real Compose frame](screenshots/shared-workbench-compose.jpg) in a separate disposable Compose sample.
+- Submitted a live local adapter proposal for `Trail.kt` and checked that it left the editor focused until opening [Review](screenshots/shared-workbench-review.jpg). Applied to the live buffer and undid the change. The checked-in Trails source still matches the fixture's disk bytes. [Before](screenshots/shared-workbench-baseline.jpg) and [after](screenshots/shared-workbench-editor.jpg) show the editor with the same source open.
+- The [matched Trails measurements](performance.md#native-shared-workbench-on-trails--2026-12-31) showed 103.5 → 113.7 MiB median idle process-tree RSS and 280 → 409 ms median first editor readiness. First paint and key-to-pixel response remain unmeasured.
+- Passed formatting, locked all-target Clippy with warnings denied, and all 88 library and 24 desktop tests with optional Android/KMP, Compose and K2 integrations enabled. The release bundle passed strict ad-hoc signature verification.
+
 ## 2026-12-31 · Compiler-backed Kotlin usages and reviewed rename
 
 - Started at `8cabd8e`. **Option+F7** searches for resolved references to a Kotlin callable in the active compilation. **Shift+F6** reviews a local or file-private function rename and checks the proposed bindings with K2 before making an undoable buffer edit. The same JVM serves both features. References are found on demand with no persistent index.

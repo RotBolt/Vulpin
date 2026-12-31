@@ -1,5 +1,19 @@
 # Performance evidence
 
+## Native Shared workbench on Trails · 2026-12-31
+
+Compared the signed pre-workbench build at `bebb17f` with the final tool-dock build on the same Mac, the same disposable Trails checkout and the same light-mode settings. Both opened the 255-byte `shared/src/commonMain/kotlin/trails/Trail.kt` at the default window size. The [desktop sampler](../scripts/desktop-bench.swift) ran five paired launches, alternating which build ran first. The table excludes the first pair. Each launch contributed three idle RSS samples starting about three seconds after window registration. No Gradle, K2, emulator, agent or terminal process was active in the measured trees. [Raw samples](measurements/shared-workbench-trails.csv)
+
+| Warm median | Previous layout | Shared workbench |
+| --- | ---: | ---: |
+| Idle process-tree RSS | 103.5 MiB | 113.7 MiB |
+| Process launch to window registration | 235.2 ms | 326.1 ms |
+| Process entry to first editor mount and focus | 279.5 ms | 409.5 ms |
+
+The workbench had about 10.2 MiB higher median RSS and slower median startup in this sample. Warm RSS varied from 96.3–111.9 MiB for the previous layout and 97.4–114.0 MiB for the workbench. Window Server registered windows even when it did not report them onscreen, so the matched test used `--registered`. These timings establish registration and editor readiness. First paint and key-to-pixel response remain unmeasured.
+
+To repeat, set `VULPIN_CONFIG_DIR` to the same test preferences directory and `STRAND_BENCH_FILE=shared/src/commonMain/kotlin/trails/Trail.kt`. Set `STRAND_BENCH_BINARY` to each archived signed app’s executable and alternate invocations of `swift scripts/desktop-bench.swift --registered /absolute/path/to/Trails 1`. The script prints RSS samples to stdout and `first_editor_us` to stderr.
+
 ## Kotlin usages and rename · 2026-12-31
 
 On macOS arm64 with JDK 21 and Kotlin 2.3.20, sync demoDebug in a disposable Trails copy and attach `swift scripts/desktop-bench.swift --attach PID 130` to the signed app. Open `MainActivity.kt`, inspect a `line()` call with Cmd+Option+K, run Option+F7, then review and apply the rename to `addTrailLine`. The [samples](measurements/trails-kotlin-refactor.csv) record whole-tree RSS. Shared pages can count more than once, and brief peaks can fall between samples.

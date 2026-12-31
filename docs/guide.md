@@ -22,10 +22,12 @@ Use a disposable project for initial verification. There is no installer, signin
 
 ## First run
 
-1. Press Cmd+P and open Partition.kt, or choose **Tools → Project** to browse the tree. The sample uses three-way partitioning. Check the line numbers and distinct Kotlin token colors.
+1. Press Cmd+P and open Partition.kt, or choose **Project** in the header to browse the tree. The sample uses three-way partitioning. Check the line numbers and distinct Kotlin token colors.
 2. Edit and switch tabs. A dot marks a modified tab. Cmd+S saves it. Cmd+W asks before discarding edits. Cmd+N creates a new file inside the project. Cmd+O opens another folder in a separate window. Refresh rescans expanded folders. On Linux use Ctrl instead of Cmd.
 3. Open Terminal with Option+F12 or **Tools → Terminal**. Type pwd and git status in a Git project. The shell starts in the project directory. Hide and reopen the terminal to keep the session. Use Shift+Page Up/Down for history. Closing a window ends its shell.
 4. Edit the same file outside Vulpin, then try to save a different change inside Vulpin. The status bar should report the conflict. Copy out any wanted edits before discarding and reopening.
+
+Project stays on the left as a folder tree. Git, Build, Kotlin, Devices, Preview, and Terminal open in the bottom dock. **Review** opens agent proposals beside the editor.
 
 ## Preferences
 
@@ -64,7 +66,7 @@ Drag the right edge of Project or Git, or the top of Terminal. Double-click a di
 
 ### Kotlin and Gradle
 
-Place the cursor on a name in a Kotlin file or script. **Go to Definition** (Cmd+B) uses K2 in synced Gradle compilations and falls back to a source lookup when K2 cannot find a source declaration. It jumps to a unique result and lists ambiguous matches. **Find Usages** (Option+F7) lists resolved references to the selected callable, including calls and callable references, in the active compilation. If K2 cannot resolve the symbol, the list is labeled **Text matches**. **Project Symbols** and **Complete Identifier** filter as you type. Return opens a location or [inserts a completion](screenshots/member-candidate.jpg). Undo works normally. **Syntax Diagnostics** in Commands checks the active buffer and marks [parser errors](screenshots/kotlin-syntax.jpg). These commands include unsaved edits. Cmd+J uses the installed K2 compiler for public members after a dot in Kotlin source. Sync Gradle to include dependency classes. The source-based commands also cover Kotlin scripts and unqualified identifiers. In Build → Kotlin, enable **Live on** to refresh diagnostics after a pause in editing.
+Place the cursor on a name in a Kotlin file or script. **Go to Definition** (Cmd+B) uses K2 in synced Gradle compilations and falls back to a source lookup when K2 cannot find a source declaration. It jumps to a unique result and lists ambiguous matches. **Find Usages** (Option+F7) lists resolved references to the selected callable, including calls and callable references, in the active compilation. If K2 cannot resolve the symbol, the list is labeled **Text matches**. **Project Symbols** and **Complete Identifier** filter as you type. Return opens a location or [inserts a completion](screenshots/member-candidate.jpg). Undo works normally. **Syntax Diagnostics** in Commands checks the active buffer and marks [parser errors](screenshots/kotlin-syntax.jpg). These commands include unsaved edits. Cmd+J uses the installed K2 compiler for public members after a dot in Kotlin source. Sync Gradle to include dependency classes. The source-based commands also cover Kotlin scripts and unqualified identifiers. In **Tools → Kotlin**, enable **Live on** to refresh diagnostics after a pause in editing.
 
 **Rename Kotlin Function** (Shift+F6) reviews a local or file-private function in its own source file. Enter the new name and review the declaration and reference lines, then choose **Apply rename**. K2 checks the proposed name and bindings before the editor changes the buffer. Save when ready, or use Cmd+Z to undo the entire rename. Sync Gradle first in Gradle projects. Rename requires an error-free compilation and leaves comments and strings alone. Public APIs, type names, compiler-plugin references and cross-compilation rename are outside this workflow.
 
@@ -84,7 +86,7 @@ Device control requires Android SDK Emulator, Platform-Tools and Build-Tools. Se
 
 ### Compose Preview prototype
 
-From a trusted project, choose **Build → Preview → Render preview**. **Auto on** refreshes after saves while Preview is visible. **Problems** and **Output** report failures. The [desktop sample](../examples/compose-preview/README.md) compiles the selected saved source in a warm JVM. The [Android sample](../examples/layoutlib-preview/README.md) uses the Layoutlib screenshot engine and reuses Gradle build outputs.
+From a trusted project, choose **Tools → Preview → Render preview**. **Auto on** refreshes after saves while Preview is visible. Use **Open Build** to read **Problems** or **Output**. The [desktop sample](../examples/compose-preview/README.md) compiles the selected saved source in a warm JVM. The [Android sample](../examples/layoutlib-preview/README.md) uses the Layoutlib screenshot engine and reuses Gradle build outputs.
 
 ### Tabs and breadcrumbs
 
