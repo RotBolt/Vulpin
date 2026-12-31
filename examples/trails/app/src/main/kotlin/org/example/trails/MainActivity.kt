@@ -6,6 +6,7 @@ import android.graphics.Typeface
 import android.os.Bundle
 import android.widget.LinearLayout
 import android.widget.TextView
+import trails.platformLabel
 import trails.shortTrail
 import trails.trailLabel
 
@@ -27,6 +28,7 @@ class MainActivity : Activity() {
         }
         line("TRAILS    /    " + edition.uppercase(), 14f, true)
         line("Explore nearby", 32f, true)
+        line(platformLabel(), 14f)
         for (trail in routes) {
             line("", 22f)
             line(trailLabel(trail), 20f, true)

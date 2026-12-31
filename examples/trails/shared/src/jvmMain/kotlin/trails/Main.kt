@@ -1,6 +1,8 @@
 package trails
 
 fun main() {
+    println(platformLabel())
+
     val ridge = Trail("Sunrise Ridge", 8)
     val lake = Trail("Mirror Lake", 3)
 
