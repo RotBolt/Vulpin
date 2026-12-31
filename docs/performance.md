@@ -1,5 +1,22 @@
 # Performance evidence
 
+## Warm K2 and Compose Preview · 2026-12-31
+
+Measured signed release copies on macOS arm64 with JDK 21, Kotlin 2.3.20, Gradle 9.9.2 and Compose Multiplatform 1.10.3. The two-file Kotlin project defines a function returning a list and inspects its size. The Compose project renders a 480 × 238 PNG from a saved composable.
+
+| Operation | Observed time |
+| --- | --- |
+| Cold K2 completion | 2.10 s |
+| Live K2 after editing one file | 0.16 s analysis and 450 ms debounce |
+| Live K2 after undo | 0.10 s analysis and 450 ms debounce |
+| Inspect with unchanged FIR inputs | 0.01 s |
+| First Compose render with dependency artifacts cached and no build outputs | 11.0 s |
+| Compose render after the text edit | 9.3 s end to end |
+| Render and encode within that Compose JVM | 427 ms |
+
+Sampled via `swift scripts/desktop-bench.swift --attach PID SAMPLES` at about one-second intervals. The Kotlin window with its warm worker reached 473.1 MiB combined RSS, including 118.7 MiB for KitFox. In the final build, a separate idle trial went from 395.8 MiB across KitFox and K2 to 113.4 MiB with KitFox alone once the worker timed out and was reaped. During the edited preview run the highest sampled process-tree RSS was 1,015.0 MiB with four processes. After the preview finished it held around 119–120 MiB with one process. These are sampled totals and may count shared pages. The edited Compose render reused two of four Gradle task outputs and still exceeded the sub-second end-to-end target.
+
+
 ## K2 and Android · 2026-12-31
 
 On macOS arm64, used signed release copies, JDK 21, Kotlin 2.3.20, Gradle 9.9.2 and an API 36 Google APIs arm64 AVD with Emulator 36.3.10. Reproduce with [Trails](../examples/trails/README.md). Each inspection starts a new JVM. The Build panel measured 2.82 s for the first expression across four sources and 2.58 s for the second request with an unsaved type mismatch. These individual measurements include snapshot preparation and compiler startup.

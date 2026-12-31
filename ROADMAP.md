@@ -6,10 +6,10 @@
 | --- | --- | --- |
 | 0 · Verify the Mac preview | Partial | Locked build, tests, signed local bundle, real launch and screenshots, startup and process-tree baseline |
 | 1 · Engineering foundation | In progress | Living docs, macOS checks, reproducible benchmarks and reusable workspace services |
-| 2 · Daily editing | In progress | Command palette, splits, search, breadcrumbs, recent tabs, PTY sizing, Kotlin source navigation and K2 inspection landed. Evaluate semantic completion and refactoring |
+| 2 · Daily editing | In progress | Command palette, splits, search, breadcrumbs, recent tabs, PTY sizing, Kotlin source navigation and K2 inspection, public member completion and opt-in live diagnostics landed. Evaluate compiler-backed refactoring |
 | 3 · Git and worktrees | In progress | Staging, commits, branches, worktrees, diffs, history, blame and text conflict resolution landed. Extend conflict coverage and measure concurrent worktrees |
 | 4 · External agents | In progress | Local v1 client reads live state, proposes reviewed edits, rejects stale changes and runs cancellable worktree searches. Expand capability controls and task support |
-| 5 · Android and KMP | In progress | Synced two Android flavors, inspected a shared Kotlin dependency, built and launched both apps on an API 36 emulator. Benchmark a working Compose preview |
+| 5 · Android and KMP | In progress | Synced two Android flavors, inspected a shared Kotlin dependency, built and launched both apps on an API 36 emulator. Rendered Compose Multiplatform frames from saved edits. Reduce refresh latency and evaluate Android resources |
 
 ## Next checks
 
@@ -21,4 +21,4 @@
 
 ## Early feasibility work
 
-Compare the one-shot K2 frontend with language-server results for large Android and KMP projects. Record licensing, correctness, startup time and retained memory. Separately render a real Compose edit twice, then repeatedly, and check for retained workers or classloaders. See [research](docs/research.md).
+Compare the K2 worker with language-server results for large Android and KMP projects. Measure latency and retained memory across many edited files. Compare the Compose JVM prototype with Layoutlib on Android resource and theme workloads. See [research](docs/research.md).

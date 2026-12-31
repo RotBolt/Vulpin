@@ -2,6 +2,13 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2026-12-31 · Semantic completion, live K2 and Compose Preview
+
+- Started at `47b19a5` with the KitFox rename already in the working tree. Added reusable Kotlin sessions and receiver completion in `2f9db5c`, the Compose JVM fixture in `b56a257` and the native controls in `acdb595`. No new Cargo dependencies.
+- Used Computer Use in signed Mac app copies. [Completed size](screenshots/semantic-completion.jpg) on a function returning a list, enabled Live, [triggered a type error from an unsaved edit](screenshots/k2-live-incremental.jpg) and undid the edit. [Inspected the unchanged model](screenshots/k2-reused.jpg) again and confirmed no remaining error. K2 recompiles the frontend for the selected sources on a text change. It reuses the worker, unchanged snapshots and the resolved model for repeated queries on identical inputs.
+- Used the native Preview pane to render [Mirror Lake](screenshots/compose-original.jpg). Changed the title on disk in the disposable project and [rendered Cedar Falls](screenshots/compose-edited-large.jpg) using the same Gradle outputs. [Output records the renderer time](screenshots/compose-render-time.jpg). A separate fixture with an unresolved font size opened [Problems](screenshots/compose-error.jpg) at 28:71. Unexpected keystrokes were preserved in the affected test buffer, and the diagnostic guard detected that it differed from the compiled source.
+- Passed fmt, locked all-target Clippy with warnings denied, all 82 library and 22 native tests with the K2 and Android variant checks enabled, mac-check and strict signing verification. The standalone workspace suite passed 59 with one ignored. Verified the final K2 child exited and was reaped after idling. See [measurements](performance.md#warm-k2-and-compose-preview--2026-12-31) for timing and process-tree memory. The prototype uses a configured Compose Multiplatform JVM task and needs further work to reach sub-second refresh.
+
 ## 2026-12-31 · Compiler inspection, variant sync and Android deployment
 
 - Started at `637030d`. Added [Trails flavors](../examples/trails/README.md) in `59d0866`, K2 and scoped queries in `30ad70f`, Android tools in `7c75e49`, Gradle sync in `cddd033` and native controls in `e74f802`. No new Cargo dependencies.
