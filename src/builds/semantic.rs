@@ -1,6 +1,7 @@
 //! K2 operates on one immutable set of live snapshots. No writes to the workspace.
 use super::*;
 use std::sync::Mutex;
+use strand::buffer::Revision;
 use strand::compiler::{Analysis, Scope, Session};
 use strand::kotlin::Hit;
 
@@ -10,6 +11,7 @@ pub(super) struct Inspection {
     pub(super) status: String,
     result: Option<Analysis>,
     pub(super) live: bool,
+    pub(super) waiting_for_discovery: bool,
     pending: Option<Task<()>>,
     session: Arc<Mutex<Session>>,
 }
@@ -62,6 +64,30 @@ impl Studio {
         self.start_kotlin(cx);
     }
 
+    pub(super) fn inspection_target(&self, cx: &Context<Self>) -> Option<(Revision, usize)> {
+        let tab = self.tabs.get(self.active)?;
+        tab.buffer
+            .path()
+            .extension()
+            .is_some_and(|e| e == "kt")
+            .then(|| (tab.buffer.revision(), tab.state.read(cx).cursor()))
+    }
+
+    pub(super) fn sync_and_inspect(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.inspection_target(cx).is_none() {
+            self.start_kotlin(cx);
+            return;
+        }
+        self.run_job(
+            Job::Sync {
+                selected: None,
+                inspect: true,
+            },
+            w,
+            cx,
+        );
+    }
+
     pub(super) fn toggle_live_kotlin(&mut self, cx: &mut Context<Self>) {
         self.builds.analysis.live = !self.builds.analysis.live;
         if self.builds.analysis.live {
@@ -84,7 +110,7 @@ impl Studio {
         }));
     }
 
-    fn start_kotlin(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn start_kotlin(&mut self, cx: &mut Context<Self>) {
         if self.builds.busy() || self.palette.is_some() {
             return;
         }
@@ -101,6 +127,17 @@ impl Studio {
         };
         let path = tab.buffer.path().to_owned();
         let offset = tab.state.read(cx).cursor();
+        if self.builds.loading {
+            self.builds.analysis.waiting_for_discovery = true;
+            self.builds.analysis.status = "Reading Gradle files…".into();
+            cx.notify();
+            return;
+        }
+        if self.builds.kotlin_needs_sync() {
+            self.builds.analysis.status = "Sync Gradle to load Kotlin dependencies".into();
+            cx.notify();
+            return;
+        }
         let (label, scope) = match self.builds.active_variant() {
             Some(v) if v.roots.is_empty() => {
                 self.builds.analysis.status =
@@ -109,6 +146,12 @@ impl Studio {
                 return;
             }
             Some(v) => (format!("{} / {}", v.module, v.name), v.kotlin_scope()),
+            None if self.builds.synced => {
+                self.builds.analysis.status =
+                    "Gradle sync found no supported Kotlin compilation".into();
+                cx.notify();
+                return;
+            }
             None => (
                 "Project sources · no Gradle classpath".into(),
                 Scope::default(),
@@ -229,6 +272,12 @@ impl Studio {
     }
 }
 
+impl Builds {
+    pub(super) fn kotlin_needs_sync(&self) -> bool {
+        self.model.is_some() && !self.synced
+    }
+}
+
 impl Inspection {
     pub(super) fn render(&self, b: &Builds, cx: &Context<Studio>) -> impl IntoElement + use<> {
         let mut list = div()
@@ -245,6 +294,11 @@ impl Inspection {
                         .child("Resolving types and declarations in the local Kotlin compiler…"),
                 );
             }
+            if b.kotlin_needs_sync() {
+                return list.child(div().py_2().child(
+                    "Use Sync & inspect to evaluate Gradle build scripts, load dependencies and resolve the expression at the caret.",
+                ));
+            }
             list = list.child(
                 div()
                     .py_2()
@@ -256,10 +310,6 @@ impl Inspection {
                         .text_color(ui_color(DIM))
                         .child(format!("Active compilation   {}  /  {}", v.module, v.name)),
                 );
-            } else {
-                list = list.child(div().text_color(ui_color(DIM)).child(
-                    "Sync Gradle first for Android dependencies and variant-specific sources.",
-                ));
             }
             return list;
         };
@@ -357,6 +407,44 @@ impl Inspection {
 mod tests {
     use super::{AppContext, Context, Project, Studio, TestAppContext, base, px, size};
     use gpui_kit::test::TestWindowExt;
+
+    #[gpui_kit::test]
+    fn inspection_waits_for_explicit_gradle_sync(cx: &mut TestAppContext) {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("settings.gradle"), "").unwrap();
+        std::fs::write(dir.path().join("Main.kt"), "val trail = TrailCard()\n").unwrap();
+        let project = Project::open(dir.path()).unwrap();
+        cx.update(gpui_kit::init);
+        let mut view = None;
+        let window = cx.open_window(
+            size(px(1180.), px(760.)),
+            |w, cx: &mut Context<base::Root>| {
+                let studio = cx.new(|cx| Studio::new(project, w, cx));
+                view = Some(studio.clone());
+                base::Root::new(studio, w, cx)
+            },
+        );
+        let view = view.unwrap();
+        cx.update_window(window.into(), |_, w, cx| {
+            view.update(cx, |s, cx| s.open("Main.kt".into(), w, cx))
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(window.into(), |_, w, cx| {
+            view.update(cx, |s, cx| s.check_kotlin(w, cx))
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(window.into(), |_, _, cx| {
+            let studio = view.read(cx);
+            assert!(studio.builds.page == super::Page::Kotlin);
+            assert!(studio.builds.kotlin_needs_sync());
+            assert!(studio.builds.analysis.status.contains("Sync Gradle"));
+            assert!(studio.builds.analysis.result.is_none());
+            assert!(!studio.builds.busy());
+        })
+        .unwrap();
+    }
 
     #[gpui_kit::test]
     fn live_k2_diagnostics_disappear_when_a_dependency_changes(cx: &mut TestAppContext) {

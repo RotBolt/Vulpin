@@ -59,6 +59,10 @@ impl Studio {
             .collect();
         #[cfg(unix)]
         let (session, scope) = self.kotlin_session();
+        #[cfg(unix)]
+        let compiler_definition = query == Query::Definition
+            && path.extension().is_some_and(|e| e == "kt")
+            && self.builds.active_variant().is_some();
         let live: Vec<_> = self
             .tabs
             .iter()
@@ -108,6 +112,25 @@ impl Studio {
                 });
                 if let Some(result) = result {
                     return Ok((result, true));
+                }
+            }
+            #[cfg(unix)]
+            if compiler_definition {
+                let definition = session.lock().ok().and_then(|mut session| {
+                    session
+                        .inspect(&project, &path, offset, &live, &scope, &cancel)
+                        .ok()
+                        .and_then(|analysis| analysis.definition)
+                });
+                if let Some(hit) = definition {
+                    return Ok((
+                        Results {
+                            subject: hit.text.clone(),
+                            hits: vec![hit],
+                            ..Results::default()
+                        },
+                        true,
+                    ));
                 }
             }
             project

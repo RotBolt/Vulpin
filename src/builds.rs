@@ -50,6 +50,7 @@ pub(super) struct Builds {
     analysis: semantic::Inspection,
     preview: preview::Preview,
     syncing: bool,
+    synced: bool,
     pub visible: bool,
     input: Option<Entity<InputState>>,
     loading: bool,
@@ -83,7 +84,10 @@ enum Message {
 
 enum Job {
     Task(String),
-    Sync(Option<String>),
+    Sync {
+        selected: Option<String>,
+        inspect: bool,
+    },
     Launch(devices::Launch),
     Preview(Arc<Mutex<PreviewSession>>, SvgRenderer),
 }
@@ -112,6 +116,7 @@ impl Studio {
             return;
         }
         self.builds.loading = true;
+        self.builds.synced = false;
         self.builds.variants.clear();
         self.builds.active = None;
         self.invalidate_analysis(cx);
@@ -149,6 +154,12 @@ impl Studio {
                     }
                     Err(e) => e.to_string(),
                 };
+                if b.analysis.waiting_for_discovery {
+                    b.analysis.waiting_for_discovery = false;
+                    if b.visible && b.page == Page::Kotlin {
+                        s.start_kotlin(cx);
+                    }
+                }
                 cx.notify();
             });
         })
@@ -196,6 +207,10 @@ impl Studio {
             return;
         }
         let preview = matches!(job, Job::Preview(..));
+        let inspect_after = match &job {
+            Job::Sync { inspect: true, .. } => self.inspection_target(cx),
+            _ => None,
+        };
         if preview {
             self.builds.preview.begin();
         } else {
@@ -203,10 +218,12 @@ impl Studio {
             self.invalidate_analysis(cx);
         }
         let b = &mut self.builds;
-        b.syncing = matches!(job, Job::Sync(_));
+        b.syncing = matches!(job, Job::Sync { .. });
         let task = match &job {
             Job::Task(t) => t.clone(),
-            Job::Sync(v) => format!("Gradle sync  {}", v.as_deref().unwrap_or_default()),
+            Job::Sync { selected, .. } => {
+                format!("Gradle sync  {}", selected.as_deref().unwrap_or_default())
+            }
             Job::Preview(..) => "Compose preview".to_owned(),
             Job::Launch(run) => format!("{}  →  {}", run.task, run.serial()),
         };
@@ -244,17 +261,16 @@ impl Studio {
                 };
                 let result = match job {
                     Job::Task(name) => p.run_gradle(&name, &flag, emit),
-                    Job::Sync(selected) => {
-                        p.sync_gradle(selected.as_deref(), &flag, emit)
-                            .map(|model| {
-                                let _ = tx.send_blocking(Message::Model(Box::new(model)));
-                                BuildResult {
-                                    success: true,
-                                    cancelled: false,
-                                    code: Some(0),
-                                }
-                            })
-                    }
+                    Job::Sync { selected, .. } => p
+                        .sync_gradle(selected.as_deref(), &flag, emit)
+                        .map(|model| {
+                            let _ = tx.send_blocking(Message::Model(Box::new(model)));
+                            BuildResult {
+                                success: true,
+                                cancelled: false,
+                                code: Some(0),
+                            }
+                        }),
                     Job::Launch(run) => run.execute(&p, &flag, emit),
                     Job::Preview(session, svg) => session
                         .lock()
@@ -283,6 +299,7 @@ impl Studio {
                     let mut done = false;
                     if me
                         .update_in(cx, |s, w, cx| {
+                            let mut inspect = false;
                             let b = &mut s.builds;
                             let mut next = Some(first.unwrap_or_else(|_| {
                                 Message::Done(Err(io::Error::other("Build worker stopped")))
@@ -324,6 +341,9 @@ impl Studio {
                                             b.preview.status = b.summary.clone();
                                         }
                                         if synced && let Some(model) = pending.take() {
+                                            inspect = inspect_after.is_some()
+                                                && b.visible
+                                                && matches!(b.page, Page::Output | Page::Kotlin);
                                             b.use_model(*model, w, cx);
                                             if s.palette.as_ref().is_some_and(|p| p.is_kotlin()) {
                                                 s.palette = None;
@@ -344,6 +364,9 @@ impl Studio {
                             }
                             if done || b.visible {
                                 cx.notify();
+                            }
+                            if inspect && s.inspection_target(cx) == inspect_after {
+                                s.check_kotlin(w, cx);
                             }
                         })
                         .is_err()
@@ -569,11 +592,15 @@ impl Builds {
                         })
                         .on_click(cx.listener(|s, _, _, cx| s.toggle_live_kotlin(cx))),
                     )
-                    .child(
+                    .child(if self.kotlin_needs_sync() {
+                        action("Sync & inspect")
+                            .bg(ui_color(0x324561))
+                            .on_click(cx.listener(|s, _, w, cx| s.sync_and_inspect(w, cx)))
+                    } else {
                         action("Inspect at caret")
                             .bg(ui_color(0x324561))
-                            .on_click(cx.listener(|s, _, w, cx| s.check_kotlin(w, cx))),
-                    ),
+                            .on_click(cx.listener(|s, _, w, cx| s.check_kotlin(w, cx)))
+                    }),
                 Page::Preview => bar
                     .child(
                         action(if self.preview.auto {

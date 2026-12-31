@@ -35,6 +35,8 @@ pub struct Scope {
     pub common_roots: Option<Vec<PathBuf>>,
     /// Absolute binary dependencies read by the compiler frontend.
     pub classpath: Vec<PathBuf>,
+    /// Kotlin's JVM default applies when the compilation does not specify one.
+    pub jvm_target: Option<String>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -292,10 +294,10 @@ impl Session {
         if !self
             .worker
             .as_ref()
-            .is_some_and(|w| w.matches(project, &scope.classpath))
+            .is_some_and(|w| w.matches(project, scope))
         {
             self.worker = None;
-            self.worker = Some(worker::Worker::start(project, &scope.classpath)?);
+            self.worker = Some(worker::Worker::start(project, scope)?);
         }
         let result = self
             .worker

@@ -40,6 +40,8 @@ pub struct Variant {
     pub common_roots: Vec<PathBuf>,
     /// Absolute paths to SDK and dependency files.
     pub classpath: Vec<PathBuf>,
+    /// Effective Kotlin JVM bytecode target, when exported by the compilation.
+    pub jvm_target: Option<String>,
 }
 
 impl Variant {
@@ -48,6 +50,7 @@ impl Variant {
             roots: self.roots.clone(),
             common_roots: Some(self.common_roots.clone()),
             classpath: self.classpath.clone(),
+            jvm_target: self.jvm_target.clone(),
         }
     }
 }
@@ -284,6 +287,56 @@ mod tests {
                 .kind(),
             io::ErrorKind::Interrupted
         );
+    }
+
+    #[test]
+    fn compose_preview_navigation() {
+        // Opt in with a disposable copy of examples/compose-preview.
+        let Some(root) = std::env::var_os("STRAND_COMPOSE_NAV_TEST") else {
+            return;
+        };
+        let project = Project::open(root).unwrap();
+        let cancel = AtomicBool::new(false);
+        let path = Path::new("src/main/kotlin/trails/TrailCard.kt");
+        let source = project.read(path).unwrap().saved;
+        let factory = source.find("fun previewContent").unwrap();
+        let call = factory + source[factory..].find("TrailCard()").unwrap();
+        let model = project
+            .sync_gradle(None, &cancel, |event| eprintln!("{event:?}"))
+            .unwrap();
+        let variant = &model.variants[model.active.unwrap()];
+        assert_eq!(variant.jvm_target.as_deref(), Some("17"));
+        let mut session = crate::compiler::Session::default();
+        let scope = variant.kotlin_scope();
+        for (offset, expected_type) in [
+            (factory + 6, "previewContent: () -> Unit"),
+            (call + 2, "Unit"),
+        ] {
+            let analysis = session
+                .inspect::<String>(&project, path, offset, &[], &scope, &cancel)
+                .unwrap();
+            eprintln!("{analysis:?}");
+            assert!(
+                analysis
+                    .inferred
+                    .unwrap_or_default()
+                    .contains(expected_type)
+            );
+            assert!(
+                !analysis
+                    .diagnostics
+                    .iter()
+                    .any(|d| d.severity == crate::build::Severity::Error)
+            );
+            if offset > call {
+                let definition = analysis.definition.unwrap();
+                assert_eq!(definition.path, path);
+                assert_eq!(
+                    definition.range.start,
+                    source.find("fun TrailCard").unwrap() + 4
+                );
+            }
+        }
     }
 
     #[test]

@@ -9,6 +9,7 @@ pub(super) struct Worker {
     dir: tempfile::TempDir,
     project: PathBuf,
     classpath: Vec<PathBuf>,
+    jvm_target: Option<String>,
     signature: Vec<Option<(u64, std::time::SystemTime)>>,
     child: Arc<Mutex<Child>>,
     stdin: ChildStdin,
@@ -37,7 +38,8 @@ fn signature(classpath: &[PathBuf]) -> Vec<Option<(u64, std::time::SystemTime)>>
 }
 
 impl Worker {
-    pub(super) fn start(project: &Project, classpath: &[PathBuf]) -> io::Result<Self> {
+    pub(super) fn start(project: &Project, scope: &Scope) -> io::Result<Self> {
+        let classpath = &scope.classpath;
         if classpath.iter().any(|p| !p.is_absolute()) {
             return Err(err("Use absolute Kotlin classpath entries"));
         }
@@ -62,6 +64,10 @@ impl Worker {
                 "-Dfile.encoding=UTF-8",
             ])
             .arg(format!("-Dkotlin.home={}", home.display()))
+            .arg(format!(
+                "-Dstrand.jvm.target={}",
+                scope.jvm_target.as_deref().unwrap_or("1.8")
+            ))
             .arg("-cp")
             .arg(home.join("lib/kotlin-compiler.jar"))
             .arg("StrandK2.java")
@@ -92,6 +98,7 @@ impl Worker {
         Ok(Self {
             dir,
             classpath: classpath.to_vec(),
+            jvm_target: scope.jvm_target.clone(),
             signature: signature(classpath),
             project: project.0.clone(),
             child,
@@ -103,13 +110,14 @@ impl Worker {
         })
     }
 
-    pub(super) fn matches(&self, project: &Project, classpath: &[PathBuf]) -> bool {
+    pub(super) fn matches(&self, project: &Project, scope: &Scope) -> bool {
         self.project == project.0
-            && self.classpath == classpath
+            && self.classpath == scope.classpath
+            && self.jvm_target == scope.jvm_target
             && self.requests < 24
             && self.last.elapsed() < Duration::from_secs(45)
             && self.signature.iter().all(Option::is_some)
-            && self.signature == signature(classpath)
+            && self.signature == signature(&scope.classpath)
             && self
                 .child
                 .lock()

@@ -152,6 +152,7 @@ class StrandK2 extends FirVisitor<Void,Void> implements MessageCollector {
         var options = new K2JVMCompilerArguments();
         options.setFreeArgs(files);
         options.setClasspath(Files.readString(Path.of("classpath")));
+        options.setJvmTarget(System.getProperty("strand.jvm.target"));
         options.setKotlinHome(System.getProperty("kotlin.home"));
         options.setUseFirLT(true);
         options.setDisableDefaultScriptingPlugin(true);

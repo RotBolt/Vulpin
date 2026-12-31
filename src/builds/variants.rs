@@ -21,7 +21,14 @@ impl Studio {
 
     fn sync_variant(&mut self, task: Option<String>, w: &mut Window, cx: &mut Context<Self>) {
         self.open_page(Page::Variants, w, cx);
-        self.run_job(Job::Sync(task), w, cx)
+        self.run_job(
+            Job::Sync {
+                selected: task,
+                inspect: false,
+            },
+            w,
+            cx,
+        )
     }
 
     pub(crate) fn config_changed(&mut self, i: usize, cx: &mut Context<Self>) {
@@ -36,7 +43,8 @@ impl Studio {
         if self.builds.syncing {
             self.cancel_build(cx);
         }
-        if !self.builds.variants.is_empty() {
+        if self.builds.synced {
+            self.builds.synced = false;
             self.builds.variants.clear();
             self.builds.active = None;
             self.builds.model = None;
@@ -53,6 +61,7 @@ impl Builds {
     }
 
     pub(super) fn use_model(&mut self, model: SyncModel, w: &mut Window, cx: &mut Context<Studio>) {
+        self.synced = true;
         self.page = Page::Variants;
         self.active = model.active;
         self.variants = model.variants;

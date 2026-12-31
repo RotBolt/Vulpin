@@ -45,6 +45,7 @@ gradle.beforeProject { p ->
             }
             // Defer compile dependency resolution until we know the selection.
             def configs = [:]
+            def kotlinTasks = [:]
             def publications = [:]
             def defaults = []
             android.each { tuple ->
@@ -68,6 +69,7 @@ gradle.beforeProject { p ->
                 }
                 result.variants.add(row)
                 configs[key] = { [v.compileConfiguration, api.sdkComponents.bootClasspath.get()*.asFile] }
+                kotlinTasks[key] = { project.tasks.findByName("compile" + v.name.capitalize() + "Kotlin") }
                 if (!app) publications[key] = v.name + "ApiElements"
             }
             requireLimit(p.allprojects.size(), 256, "modules")
@@ -101,6 +103,7 @@ gradle.beforeProject { p ->
                             [q.configurations.getByName(main.compileDependencyConfigurationName),
                              api == null ? [] : api.sdkComponents.bootClasspath.get()*.asFile]
                         }
+                        kotlinTasks[key] = { main.compileTaskProvider.get() }
                         publications[key] = target.apiElementsConfigurationName
                     }
                 }
@@ -127,6 +130,10 @@ gradle.beforeProject { p ->
             if (active && !chosen) throw new GradleException("Selected Strand variant no longer exists")
             result.selected = active
             if (chosen) {
+                def compile = kotlinTasks[active]?.call()
+                if (compile?.hasProperty("compilerOptions") && compile.compilerOptions.hasProperty("jvmTarget")) {
+                    chosen.jvm_target = compile.compilerOptions.jvmTarget.orNull?.target
+                }
                 def (configuration, boot) = configs[active]()
                 chosen.classpath = paths(boot)
                 def incoming = configuration.incoming

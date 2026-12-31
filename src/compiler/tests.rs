@@ -31,7 +31,7 @@ fn rejects_invalid_scopes_and_obsolete_work() {
         let scope = Scope {
             roots: vec![dir.into()],
             common_roots: None,
-            classpath: vec![],
+            ..Scope::default()
         };
         assert!(
             p.analyze_kotlin::<String>(active, 0, &[], &scope, &cancel)
