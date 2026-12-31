@@ -1,6 +1,14 @@
 // Launched as a Java source file against an installed Kotlin 2.3 JVM compiler.
 // Only the compiler and its own dependencies are on the helper's classpath.
 import com.intellij.lang.LighterASTNode;
+import com.intellij.openapi.Disposable;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.util.concurrent.TimeUnit;
+import kotlin.Unit;
+import org.jetbrains.kotlin.fir.resolve.ScopeUtilsKt;
+import org.jetbrains.kotlin.fir.scopes.CallableCopyTypeCalculator;
+import org.jetbrains.kotlin.fir.symbols.impl.FirCallableSymbol;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.util.Ref;
 import java.nio.file.Files;
@@ -26,10 +34,15 @@ import org.jetbrains.kotlin.lexer.KtTokens;
 
 class StrandK2 extends FirVisitor<Void,Void> implements MessageCollector {
     private final Map<String,Integer> sources = new HashMap<>();
-    private int caret, smallest = Integer.MAX_VALUE, diagnostics;
-    private boolean errors;
+    private final List<String> messages = new ArrayList<>();
+    private final List<SingleModuleFrontendOutput> modules = new ArrayList<>();
+    private List<String> files;
+    private Disposable root;
+    private int caret, smallest, diagnostics, receiverStart;
+    private boolean errors, complete;
     private String inferred;
     private FirDeclaration target;
+    private ConeKotlinType receiver;
 
     // Fields crossing the subprocess boundary are single-line and bounded.
     private static String field(String value) {
@@ -44,11 +57,11 @@ class StrandK2 extends FirVisitor<Void,Void> implements MessageCollector {
         errors |= level.isError();
         Integer index = at == null ? null : sources.get(at.getPath());
         if (index == null || at.getLine() < 1 || at.getColumn() < 1) {
-            if (level.isError()) System.out.println("fatal\t" + field(text));
+            if (level.isError()) messages.add("fatal\t" + field(text));
             return;
         }
         if (diagnostics++ < 256) {
-            System.out.println((level.isError() ? "error" : "warning") + "\t" + index
+            messages.add((level.isError() ? "error" : "warning") + "\t" + index
                 + "\t" + at.getLine() + "\t" + at.getColumn() + "\t" + field(text));
         }
     }
@@ -57,6 +70,18 @@ class StrandK2 extends FirVisitor<Void,Void> implements MessageCollector {
     // Prefer the smallest source range so nested calls select the inner result.
     public Void visitElement(FirElement e, Void unused) {
         KtSourceElement src = e.getSource();
+        if (complete) {
+            if (e instanceof FirExpression expression && src != null && src.getEndOffset() == caret
+                    && src.getStartOffset() < receiverStart) {
+                var type = expression.getConeTypeOrNull();
+                if (type != null && !(type instanceof ConeErrorType)) {
+                    receiver = type;
+                    receiverStart = src.getStartOffset();
+                }
+            }
+            e.acceptChildren(this, null);
+            return null;
+        }
         if (src != null && src.getStartOffset() <= caret && caret <= src.getEndOffset()
                 && src.getEndOffset() - src.getStartOffset() < smallest) {
             ConeKotlinType type = null;
@@ -114,9 +139,16 @@ class StrandK2 extends FirVisitor<Void,Void> implements MessageCollector {
         }, null);
     }
 
-    private void analyze(List<String> files) throws Exception {
+    private void load() throws Exception {
+        if (root != null) Disposer.dispose(root);
+        sources.clear();
+        modules.clear();
+        messages.clear();
+        diagnostics = 0;
+        errors = false;
+        files = Files.readAllLines(Path.of("sources"));
         for (int i = 0; i < files.size(); i++) sources.put(files.get(i), i);
-        var messages = new GroupingMessageCollector(this, false, false);
+        var collector = new GroupingMessageCollector(this, false, false);
         var options = new K2JVMCompilerArguments();
         options.setFreeArgs(files);
         options.setClasspath(Files.readString(Path.of("classpath")));
@@ -128,36 +160,100 @@ class StrandK2 extends FirVisitor<Void,Void> implements MessageCollector {
             options.setMultiPlatform(true);
             options.setCommonSources(common.toArray(String[]::new));
         }
-        var root = Disposer.newDisposable();
-        try {
-            var cli = new ArgumentsPipelineArtifact<>(options, Services.EMPTY, root, messages,
-                new K2JVMCompiler().getDefaultPerformanceManager());
-            var config = JvmConfigurationPipelinePhase.INSTANCE.executePhase(cli);
-            var front = JvmFrontendPipelinePhase.INSTANCE.executePhase(config);
-            messages.flush();
-            if (front == null) throw new IllegalStateException("Kotlin frontend unavailable");
-            FirDiagnosticsCompilerResultsReporter.INSTANCE.reportToMessageCollector(front.getDiagnosticCollector(), this, false);
-            // Kotlin's inline class makes this JVM method name invalid in Java source.
-            var getter = Arrays.stream(front.getClass().getMethods())
-                .filter(m -> m.getName().startsWith("getFrontendOutput-")).findFirst().orElseThrow();
-            var all = new ArrayList<FirFile>();
-            for (Object module : (List<?>) getter.invoke(front))
-                all.addAll(((SingleModuleFrontendOutput) module).getFir());
-            for (var file : all)
-                if (files.get(0).equals(file.getSourceFile().getPath())) file.accept(this, null);
+        root = Disposer.newDisposable();
+        var cli = new ArgumentsPipelineArtifact<>(options, Services.EMPTY, root, collector,
+            new K2JVMCompiler().getDefaultPerformanceManager());
+        var config = JvmConfigurationPipelinePhase.INSTANCE.executePhase(cli);
+        var front = JvmFrontendPipelinePhase.INSTANCE.executePhase(config);
+        collector.flush();
+        if (front == null) throw new IllegalStateException("Kotlin frontend unavailable");
+        FirDiagnosticsCompilerResultsReporter.INSTANCE.reportToMessageCollector(front.getDiagnosticCollector(), this, false);
+        // Kotlin's inline class makes this JVM method name invalid in Java source.
+        var getter = Arrays.stream(front.getClass().getMethods())
+            .filter(m -> m.getName().startsWith("getFrontendOutput-")).findFirst().orElseThrow();
+        for (Object module : (List<?>) getter.invoke(front))
+            modules.add((SingleModuleFrontendOutput) module);
+    }
+
+    private void members(SingleModuleFrontendOutput module, String prefix) {
+        if (receiver == null) return;
+        var scope = ScopeUtilsKt.scope(receiver, module.getSession(), module.getScopeSession(),
+            CallableCopyTypeCalculator.DoNothing.INSTANCE, FirResolvePhase.BODY_RESOLVE);
+        if (scope == null) return;
+        var names = scope.getCallableNames().stream()
+            .filter(n -> !n.isSpecial() && n.asString().startsWith(prefix))
+            .sorted(Comparator.comparing(n -> n.asString())).limit(80).toList();
+        var emitted = new HashSet<String>();
+        for (var name : names) {
+            scope.processPropertiesByName(name, symbol -> {
+                member(symbol, "Property", emitted);
+                return Unit.INSTANCE;
+            });
+            scope.processFunctionsByName(name, symbol -> {
+                member(symbol, "Function", emitted);
+                return Unit.INSTANCE;
+            });
+        }
+    }
+
+    private void member(FirCallableSymbol<?> symbol, String kind, Set<String> emitted) {
+        var status = symbol.getResolvedStatus();
+        if (status.isStatic() || !status.getVisibility().getName().equals("public")) return;
+        String name = symbol.getName().asString();
+        if (!name.matches("[\\p{L}_][\\p{L}\\p{N}_]*") || !emitted.add(name + kind)) return;
+        System.out.println("member\t" + name + "\t" + kind + "\t"
+            + field(ConeTypeUtilsKt.renderReadable(symbol.getResolvedReturnType())));
+    }
+
+    private void query(String line) throws Exception {
+        var request = line.split("\t", -1);
+        target = null;
+        receiver = null;
+        if (Integer.parseInt(request[0]) > 0) load();
+        String active = files.get(Integer.parseInt(request[1]));
+        caret = Integer.parseInt(request[2]);
+        complete = request[3].equals("complete");
+        smallest = Integer.MAX_VALUE;
+        receiverStart = Integer.MAX_VALUE;
+        inferred = null;
+        if (!complete) messages.forEach(System.out::println);
+        for (var module : modules) {
+            for (var file : module.getFir()) {
+                if (!active.equals(file.getSourceFile().getPath())) continue;
+                file.accept(this, null);
+                if (complete) members(module, request[4]);
+            }
+        }
+        if (!complete) {
             if (inferred != null) System.out.println("type\t" + field(inferred));
             if (target != null && target.getSource() != null)
-                for (var file : all) if (target != null) definition(file);
+                for (var module : modules)
+                    for (var file : module.getFir()) if (target != null) definition(file);
             if (diagnostics > 256) System.out.println("truncated");
-        } finally {
-            Disposer.dispose(root);
         }
+        System.out.println("done");
+        System.out.flush();
     }
 
     public static void main(String[] args) throws Exception {
         var helper = new StrandK2();
-        helper.caret = Integer.parseInt(args[0]);
-        helper.analyze(Files.readAllLines(Path.of("sources")));
-        System.out.println("done");
+        // Reap idle compiler state even when a project window stays open.
+        var timer = new java.util.Timer(true);
+        try (var input = new BufferedReader(new InputStreamReader(System.in))) {
+            while (true) {
+                var idle = new java.util.TimerTask() {
+                    public void run() { System.exit(0); }
+                };
+                timer.schedule(idle, TimeUnit.SECONDS.toMillis(60));
+                String line = input.readLine();
+                idle.cancel();
+                timer.purge();
+                if (line == null) break;
+                helper.query(line);
+            }
+        } finally {
+            timer.cancel();
+            if (helper.root != null) Disposer.dispose(helper.root);
+        }
     }
 }

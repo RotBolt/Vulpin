@@ -83,3 +83,51 @@ fn resolves_overloads_and_live_type_errors_when_k2_installed() {
         "val answer = label(\"abc\")"
     );
 }
+
+#[test]
+fn session_updates_only_changed_sources_and_completes_inferred_receiver() {
+    if toolchain().is_err() {
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+    let project = Project::open(root.path()).unwrap();
+    let source = "fun names() = listOf(\"Ridge\")\nval count = names().si\n";
+    fs::write(root.path().join("Main.kt"), source).unwrap();
+    fs::write(root.path().join("Other.kt"), "val other = 1\n").unwrap();
+    let path = Path::new("Main.kt");
+    let offset = source.find(".si").unwrap() + 3;
+    let mut session = Session::default();
+    let cancel = AtomicBool::new(false);
+    let scope = Scope::default();
+    let first = session
+        .inspect::<String>(&project, path, offset, &[], &scope, &cancel)
+        .unwrap();
+    assert_eq!(first.changed_sources, 2);
+    let completion = session
+        .complete::<String>(&project, path, offset, &[], &scope, &cancel)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        completion
+            .hits
+            .iter()
+            .map(|h| h.text.as_str())
+            .collect::<Vec<_>>(),
+        ["size"]
+    );
+    assert_eq!(&source[completion.replace], "si");
+    let caret = session
+        .inspect::<String>(&project, path, 6, &[], &scope, &cancel)
+        .unwrap();
+    assert!(caret.reused_model);
+    assert_eq!(caret.changed_sources, 0);
+    let changed = source.replace(".si", ".size");
+    let live = [(path.into(), changed.as_str())];
+    let refreshed = session
+        .inspect(&project, path, offset, &live, &scope, &cancel)
+        .unwrap();
+    assert_eq!(refreshed.changed_sources, 1);
+    assert!(!refreshed.reused_model);
+    assert!(refreshed.diagnostics.is_empty(), "{refreshed:?}");
+    assert_eq!(project.read(path).unwrap().saved, source);
+}

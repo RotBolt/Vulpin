@@ -1,5 +1,7 @@
 //! One-shot, read-only JVM frontend analysis of private editor snapshots.
 //! The Kotlin distribution stays outside Strand. No project code is executed.
+mod worker;
+
 use crate::{
     Project,
     build::{Diagnostic, Severity},
@@ -11,10 +13,10 @@ use std::{
     env,
     fmt::Display,
     fs,
-    io::{self, Read},
+    io::{self, Read, Write},
     os::unix::{io::OwnedFd, net::UnixStream},
     path::{Component, Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Child, Command, Stdio},
     sync::atomic::{AtomicBool, Ordering},
     thread,
     time::{Duration, Instant},
@@ -41,6 +43,9 @@ pub struct Analysis {
     pub definition: Option<Hit>,
     pub sources: usize,
     pub truncated: bool,
+    pub reused_model: bool,
+    pub changed_sources: usize,
+    members: Vec<Member>,
 }
 
 struct Snapshot {
@@ -66,9 +71,20 @@ fn source(path: &Path) -> bool {
     )
 }
 
+#[derive(Debug, Clone)]
+struct Member {
+    name: String,
+    kind: String,
+    value_type: String,
+}
+
+#[derive(Default)]
+pub struct Session {
+    worker: Option<worker::Worker>,
+}
+
 impl Project {
-    /// Blocking. Offset is in bytes in the active snapshot. Supply live ropes
-    /// for all open editors. Discard results if any input changes.
+    /// One-shot frontend analysis for clients that do not need a session.
     pub fn analyze_kotlin<T: Display>(
         &self,
         active: &Path,
@@ -77,6 +93,16 @@ impl Project {
         scope: &Scope,
         cancel: &AtomicBool,
     ) -> io::Result<Analysis> {
+        Session::default().inspect(self, active, offset, live, scope, cancel)
+    }
+
+    fn kotlin_snapshots<T: Display>(
+        &self,
+        active: &Path,
+        live: &[(PathBuf, T)],
+        scope: &Scope,
+        cancel: &AtomicBool,
+    ) -> io::Result<Vec<Snapshot>> {
         check(cancel)?;
         if !relative(active) || active.extension().is_none_or(|ext| ext != "kt") {
             return Err(err("Compiler analysis needs a project .kt file"));
@@ -128,66 +154,163 @@ impl Project {
                 }
             }
         }
-        let temp = tempfile::Builder::new().prefix("strand-k2-").tempdir()?;
-        let root = temp.path().canonicalize()?;
-        let mut files = String::new();
-        let mut common = String::new();
-        let mut snapshots = vec![];
+        paths.sort();
         let mut remaining = SOURCE_BYTES;
-        for (i, path) in paths.into_iter().enumerate() {
-            check(cancel)?;
-            let text = match live.iter().find(|(p, _)| *p == path) {
-                Some((_, rope)) => rope.to_string(),
-                None => self.read(&path)?.saved,
-            };
-            remaining = remaining.checked_sub(text.len()).ok_or_else(|| {
-                err("Over 16 MiB of compiler inputs. Choose narrower source roots")
-            })?;
-            // Numbered directories prevent collisions on case-insensitive disks.
-            let directory = root.join(i.to_string());
-            fs::create_dir(&directory)?;
-            let path_copy = directory.join(path.file_name().ok_or_else(|| err("Expected a file"))?);
-            let name = path_copy
-                .to_str()
-                .filter(|s| !s.contains(['\r', '\n']))
-                .ok_or_else(|| err("Compiler input needs a single-line UTF-8 file name"))?;
-            fs::write(&path_copy, text.replace("\r\n", "\n"))?;
-            files.push_str(name);
-            files.push('\n');
-            if path.iter().any(|s| s == "commonMain" || s == "commonTest") {
-                common.push_str(name);
-                common.push('\n');
-            }
-            snapshots.push(Snapshot { path, text });
+        paths
+            .into_iter()
+            .map(|path| {
+                check(cancel)?;
+                let text = match live.iter().find(|(p, _)| *p == path) {
+                    Some((_, rope)) => rope.to_string(),
+                    None => self.read(&path)?.saved,
+                };
+                remaining = remaining.checked_sub(text.len()).ok_or_else(|| {
+                    err("Over 16 MiB of compiler inputs. Choose narrower source roots")
+                })?;
+                Ok(Snapshot { path, text })
+            })
+            .collect()
+    }
+}
+
+impl Session {
+    pub fn inspect<T: Display>(
+        &mut self,
+        project: &Project,
+        active: &Path,
+        offset: usize,
+        live: &[(PathBuf, T)],
+        scope: &Scope,
+        cancel: &AtomicBool,
+    ) -> io::Result<Analysis> {
+        let snapshots = project.kotlin_snapshots(active, live, scope, cancel)?;
+        self.query(project, snapshots, active, offset, None, scope, cancel)
+    }
+
+    /// Complete public instance members using the FIR scope of the resolved receiver.
+    /// None indicates that the source is not a qualified identifier completion site.
+    pub fn complete<T: Display>(
+        &mut self,
+        project: &Project,
+        active: &Path,
+        offset: usize,
+        live: &[(PathBuf, T)],
+        scope: &Scope,
+        cancel: &AtomicBool,
+    ) -> io::Result<Option<crate::kotlin::Results>> {
+        let text = match live.iter().find(|(path, _)| path == active) {
+            Some((_, source)) => source.to_string(),
+            None => project.read(active)?.saved,
+        };
+        let Some((replace, receiver)) = member_site(&text, offset) else {
+            return Ok(None);
+        };
+        let prefix = &text[replace.start..offset];
+        let snapshots = project.kotlin_snapshots(active, live, scope, cancel)?;
+        let query_text = snapshots
+            .iter()
+            .find(|s| s.path == active)
+            .map(|s| s.text.as_str());
+        if query_text != Some(&text) {
+            return Err(err("Kotlin source changed during completion"));
         }
-        let caret = snapshots[0]
+        let analysis = self.query(
+            project,
+            snapshots,
+            active,
+            receiver,
+            Some(prefix),
+            scope,
+            cancel,
+        )?;
+        let line = text[..offset].bytes().filter(|c| *c == b'\n').count() + 1;
+        let already_called = text[replace.end..].trim_start().starts_with('(');
+        Ok(Some(crate::kotlin::Results {
+            subject: prefix.into(),
+            replace,
+            hits: analysis
+                .members
+                .into_iter()
+                .map(|member| {
+                    let insertion = if member.kind == "Function" && !already_called {
+                        // The user supplies arguments if this overload needs them.
+                        format!("{}(", member.name)
+                    } else {
+                        member.name.clone()
+                    };
+                    Hit {
+                        path: active.into(),
+                        line,
+                        range: offset..offset,
+                        text: insertion,
+                        detail: format!("{} · {}", member.kind, member.value_type),
+                        preview: member.name,
+                    }
+                })
+                .collect(),
+            ..Default::default()
+        }))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn query(
+        &mut self,
+        project: &Project,
+        snapshots: Vec<Snapshot>,
+        active: &Path,
+        offset: usize,
+        prefix: Option<&str>,
+        scope: &Scope,
+        cancel: &AtomicBool,
+    ) -> io::Result<Analysis> {
+        check(cancel)?;
+        let active = snapshots
+            .iter()
+            .position(|s| s.path == active)
+            .ok_or_else(|| err("Missing active Kotlin snapshot"))?;
+        let caret = snapshots[active]
             .text
             .get(..offset)
             .ok_or_else(|| err("Invalid Kotlin caret"))?
             .replace("\r\n", "\n")
             .encode_utf16()
             .count();
-        if scope.classpath.iter().any(|p| !p.is_absolute()) {
-            return Err(err("Use absolute Kotlin classpath entries"));
+        if !self
+            .worker
+            .as_ref()
+            .is_some_and(|w| w.matches(project, &scope.classpath))
+        {
+            self.worker = None;
+            self.worker = Some(worker::Worker::start(project, &scope.classpath)?);
         }
-        let cp = env::join_paths(scope.classpath.iter().filter(|p| p.exists()))
-            .map_err(io::Error::other)?;
-        fs::write(
-            root.join("classpath"),
-            cp.to_str()
-                .ok_or_else(|| err("Expected a UTF-8 Kotlin classpath"))?,
-        )?;
-        fs::write(root.join("sources"), files)?;
-        fs::write(root.join("common"), common)?;
-        fs::write(
-            root.join("StrandK2.java"),
-            include_str!("compiler/StrandK2.java"),
-        )?;
-        check(cancel)?;
-        let output = run(&root, caret, cancel)?;
-        check(cancel)?;
-        parse(&output, &snapshots)
+        let result = self
+            .worker
+            .as_mut()
+            .unwrap()
+            .query(snapshots, active, caret, prefix, cancel);
+        if result.is_err() {
+            self.worker = None;
+        }
+        result
     }
+}
+
+fn member_site(text: &str, offset: usize) -> Option<(std::ops::Range<usize>, usize)> {
+    let identifier = |c: char| c.is_alphanumeric() || c == '_';
+    let before = text.get(..offset)?;
+    let start = before
+        .char_indices()
+        .rev()
+        .take_while(|(_, c)| identifier(*c))
+        .last()
+        .map_or(offset, |(i, _)| i);
+    let end = text[offset..]
+        .char_indices()
+        .find(|(_, c)| !identifier(*c))
+        .map_or(text.len(), |(i, _)| offset + i);
+    let target = text[..start].trim_end().strip_suffix('.')?;
+    let receiver = target.strip_suffix('?').unwrap_or(target).trim_end().len();
+    (receiver > 0 && start + 96 >= offset).then_some((start..end, receiver))
 }
 
 fn toolchain() -> io::Result<(PathBuf, PathBuf)> {
@@ -233,84 +356,6 @@ fn toolchain() -> io::Result<(PathBuf, PathBuf)> {
     Ok((java, home))
 }
 
-fn run(root: &Path, caret: usize, cancel: &AtomicBool) -> io::Result<String> {
-    let (java, home) = toolchain()?;
-    let (mut reader, writer) = UnixStream::pair()?;
-    reader.set_nonblocking(true)?;
-    let mut child = Command::new(java)
-        .current_dir(root)
-        .args([
-            "-Xmx512m",
-            "-XX:TieredStopAtLevel=1",
-            "-Dfile.encoding=UTF-8",
-        ])
-        .arg(format!("-Dkotlin.home={}", home.display()))
-        .arg("-cp")
-        .arg(home.join("lib/kotlin-compiler.jar"))
-        .arg("StrandK2.java")
-        .arg(caret.to_string())
-        .stdin(Stdio::null())
-        .stdout(OwnedFd::from(writer.try_clone()?))
-        .stderr(OwnedFd::from(writer))
-        .spawn()?;
-    // This helper is one JVM. No shell, Gradle daemon, compiler plugin or
-    // bytecode execution is needed. Always reap it before dropping the snapshots.
-    let start = Instant::now();
-    let mut bytes = Vec::new();
-    let status = (|| -> io::Result<_> {
-        let mut block = [0; 8192];
-        loop {
-            check(cancel)?;
-            if start.elapsed() > Duration::from_secs(45) {
-                return Err(io::Error::new(
-                    io::ErrorKind::TimedOut,
-                    "Kotlin compiler timed out",
-                ));
-            }
-            match reader.read(&mut block) {
-                Ok(n) if n > 0 => {
-                    if bytes.len() + n > OUTPUT_BYTES {
-                        return Err(err("Kotlin compiler output limit exceeded"));
-                    }
-                    bytes.extend_from_slice(&block[..n]);
-                }
-                Err(ref e) if e.kind() == io::ErrorKind::WouldBlock => {
-                    thread::sleep(Duration::from_millis(15))
-                }
-                Ok(_) => {
-                    if let Some(status) = child.try_wait()? {
-                        return Ok(status);
-                    } else {
-                        thread::sleep(Duration::from_millis(10))
-                    }
-                }
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                Err(e) => return Err(e),
-            }
-        }
-    })();
-    let status = match status {
-        Ok(s) => s,
-        Err(e) => {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(e);
-        }
-    };
-    let output = String::from_utf8_lossy(&bytes);
-    if !status.success() {
-        let reason = output
-            .lines()
-            .find(|l| l.contains("Exception") || l.contains("error:"))
-            .unwrap_or("Compiler frontend unavailable");
-        return Err(err(&format!(
-            "Check Kotlin 2.3.20 and JDK 17+ · {}",
-            reason.chars().take(180).collect::<String>()
-        )));
-    }
-    Ok(output.into_owned())
-}
-
 fn parse(output: &str, snapshots: &[Snapshot]) -> io::Result<Analysis> {
     let mut result = Analysis {
         sources: snapshots.len(),
@@ -343,6 +388,11 @@ fn parse(output: &str, snapshots: &[Snapshot]) -> io::Result<Analysis> {
             ["def", file, start, end] => {
                 result.definition = declaration(snapshot(file)?, number(start)?, number(end)?)
             }
+            ["member", name, kind, value_type] => result.members.push(Member {
+                name: name.to_string(),
+                kind: kind.to_string(),
+                value_type: value_type.to_string(),
+            }),
             ["truncated"] => result.truncated = true,
             ["done"] => {
                 result.locations = result
