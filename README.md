@@ -69,7 +69,7 @@ Use **Preferences** or **Cmd+,** to select Light, Dark, or System appearance. Se
 - [x] Native editor, navigation, split panes and terminal.
 - [x] Git workflows, worktrees and text conflict review.
 - [x] Local agent adapter and reviewed edits.
-- [x] Kotlin diagnostics, semantic completion and Android variant sync.
+- [x] Kotlin diagnostics, semantic completion and sync for Android variants and KMP Android/JVM main compilations.
 - [x] Sample Android build, emulator deployment and Compose JVM preview.
 - [x] Warm Compose preview refresh, a Layoutlib prototype and appearance preferences.
 - [ ] Broader KMP, generated-code and refactoring support.

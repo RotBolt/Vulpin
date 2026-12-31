@@ -6,10 +6,10 @@
 | --- | --- | --- |
 | 0 · Verify the Mac preview | Partial | Signed Vulpin bundle, native screenshots, same-project memory comparison and 0.57 s median warm window appearance. First paint and cold startup remain open |
 | 1 · Engineering foundation | In progress | Living docs, macOS checks, reproducible benchmarks and reusable workspace services |
-| 2 · Daily editing | In progress | Command palette, splits, search, breadcrumbs, recent tabs, PTY sizing, Kotlin source navigation and K2 inspection, public member completion opt-in live diagnostics and persistent appearance preferences landed. Evaluate compiler-backed refactoring |
+| 2 · Daily editing | In progress | Command palette, splits, search, breadcrumbs, recent tabs, PTY sizing, Kotlin source navigation and K2 inspection, public member completion, opt-in live diagnostics and persistent appearance preferences landed. Evaluate compiler-backed refactoring |
 | 3 · Git and worktrees | In progress | Staging, commits, branches, worktrees, diffs, history, blame and text conflict resolution landed. Extend conflict coverage and measure concurrent worktrees |
 | 4 · External agents | In progress | Local v1 client reads live state, proposes reviewed edits, rejects stale changes and runs cancellable worktree searches. Expand capability controls and task support |
-| 5 · Android and KMP | In progress | Synced two Android flavors, inspected a shared Kotlin dependency, built and launched both apps on an API 36 emulator. Warm Compose JVM refresh and Layoutlib rendering of Android resources verified. Expand source set and preview discovery support |
+| 5 · Android and KMP | In progress | Synced and built two Android flavors, verified Android and JVM expect/actual resolution, and ran shared tests across both targets. Warm Compose JVM refresh and Layoutlib resource rendering verified |
 
 ## Next checks
 
@@ -17,7 +17,7 @@
 2. Test repeated split, switch and close cycles with large files, deep paths and narrow windows. Check visibility of the active file and keyboard focus.
 3. Test modify/delete and rename conflicts on disposable worktrees before extending the text resolver. Measure simultaneous worktree tasks under load.
 4. Evaluate per-client permissions, multiple outstanding snapshots and atomic multi-file review. Expose source queries and diagnostic snapshots before authorizing any build execution through the adapter.
-5. Exercise multiple flavor dimensions, generated resources, expect/actual resolution and custom project dependency mappings. Test Android compilation cancellation, emulator disconnects during install, worker teardown and horizontal output scrolling on a trackpad.
+5. Exercise multiple flavor dimensions, generated resources and custom Gradle publications. Expand preview discovery and test additional KMP targets. Test Android compilation cancellation, emulator disconnects during install, worker teardown and horizontal output scrolling on a trackpad.
 
 ## Early feasibility work
 

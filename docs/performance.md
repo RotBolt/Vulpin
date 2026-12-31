@@ -1,5 +1,12 @@
 # Performance evidence
 
+
+## Android and JVM KMP sync · 2026-12-31
+
+On macOS arm64 with JDK 21, Gradle 9.9.2, AGP 9.5.1 and Kotlin 2.3.20, the signed app inspected the Android call across five inputs in 2.70 s and the JVM call across four inputs in 2.43 s. These include frontend startup with their respective classpaths. The Android application sync ran one model task in 6 s in the terminal fixture trial. On a previously built copy, assembling the two debug APKs and running both shared test suites took 16 s for 87 tasks, with 43 executed and 44 up to date.
+
+Attached the process-tree sampler to the signed app using `swift scripts/desktop-bench.swift --attach PID 28`. The largest sampled sum during sync and inspection was 879.1 MiB across three processes. At the last sample with the Android K2 worker resident, the two processes totaled 422.7 MiB. These are sampled RSS totals and include shared pages. See the [Trails walkthrough](../examples/trails/README.md) for the fixture.
+
 ## Warm Compose refresh and Layoutlib · 2026-12-31
 
 Used signed Vulpin copies on macOS arm64 with JDK 21, Gradle 9.9.2, Kotlin 2.3.20 and dependency artifacts already cached. Build shows worker elapsed time rounded to 0.1 seconds. The save-triggered run also waits the configured 160 ms debounce. The [desktop sample](../examples/compose-preview/README.md) renders a 480 × 238 frame. The [Android sample](../examples/layoutlib-preview/README.md) rendered an 840 × 399 frame with AGP 9.5.1, screenshot engine 0.0.1-alpha16 and Layoutlib 16.1.0.

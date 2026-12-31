@@ -2,6 +2,13 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2026-12-31 · Android KMP source sets and platform navigation
+
+- Started at `cf1768c`. Added a real Android target and shared expect/actual fixture in `1c64c7a`. Imported resolved local publications and common source-set roots in `710f4c7`. The K2 worker drops the model when a source's common status changes, even if the bytes are identical.
+- With Computer Use, synced the [Android app compilation](screenshots/kmp-android-scope.jpg) and followed [platformLabel into androidMain](screenshots/kmp-android-jump.jpg). Selected the [shared JVM compilation](screenshots/kmp-jvm-scope.jpg) and followed the JVM caller into [jvmMain](screenshots/kmp-jvm-jump.jpg). Both scopes included the custom contracts directory and returned zero compiler diagnostics. See the [timing and memory observations](performance.md#android-and-jvm-kmp-sync--2026-12-31).
+- Built demoDebug and fullDebug. Two shared tests passed in each of the JVM and Android host suites. Passed formatting, locked Clippy, 86 library and 23 desktop tests with optional integration gates enabled and ignored tests included, signed release assembly and strict codesign verification.
+- The importer covers the Android KMP library plugin and JVM main compilations. It combines the selected source roots for K2 inspection. Ambiguous local publications, generated inputs and other target types still need coverage.
+
 ## 2026-12-31 · Warm Compose refresh, Android Layoutlib and appearance
 
 - Started at `c345f8c`. Added the scoped JVM worker in `8632ceb`, the [Android Layoutlib fixture](../examples/layoutlib-preview/README.md) in `b856b75`, and auto refresh plus appearance preferences in `f9873eb`. No new Rust dependencies.
