@@ -2,6 +2,14 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2026-12-31 · Warm Compose refresh, Android Layoutlib and appearance
+
+- Started at `c345f8c`. Added the scoped JVM worker in `8632ceb`, the [Android Layoutlib fixture](../examples/layoutlib-preview/README.md) in `b856b75`, and auto refresh plus appearance preferences in `f9873eb`. No new Rust dependencies.
+- Used Computer Use with signed Vulpin copies and an isolated preferences directory on the Mac. Opened Preferences with Cmd+, and the toolbar, selected [Light](screenshots/vulpin-light-preferences.jpg), and verified a new process loaded the saved appearance. Switched to [Dark](screenshots/vulpin-dark-preferences.jpg) and checked System matched the Mac's light appearance.
+- Rendered [Mirror Lake](screenshots/compose-warm-original.jpg), enabled Auto, edited and saved the composable in Vulpin, and [watched Cedar Falls replace it](screenshots/compose-warm-auto.jpg). [Warm Output](screenshots/compose-warm-output.jpg) contained only the worker compilation and render timing. The worker exited and was reaped after idling.
+- Rendered [Cedar Falls in Layoutlib](screenshots/layoutlib-first.jpg), edited the resource title in strings.xml, and saved to trigger [Raven Peak](screenshots/layoutlib-resource-update-large.jpg). [Gradle reported 18 of 31 tasks up to date](screenshots/layoutlib-output.jpg). Verified there was no reference-image directory under the fixture's source tree. The pinned Android engine is still a Gradle-based renderer. The fast path covers one configured desktop Kotlin file.
+- Passed formatting, locked all-target Clippy with warnings denied, 84 library and 23 desktop tests including ignored cases, signed release assembly and strict signature verification. The suite exercised real K2, Android variant sync, Compose frame changes, warm caching, compile failure and recovery. See [timing and memory](performance.md#warm-compose-refresh-and-layoutlib--2026-12-31).
+
 ## 2026-12-31 · Vulpin branding and measured launch footprint
 
 - Continued from `9d83864` and the existing branding changes. Renamed the app, executable, window labels and macOS workflow artifacts to Vulpin. The signed `target/Vulpin.app` includes the approved Arc ICNS. Kept the `strand` Rust library, existing environment settings, internal protocol names and worktree storage compatible.

@@ -1,5 +1,23 @@
 # Performance evidence
 
+## Warm Compose refresh and Layoutlib · 2026-12-31
+
+Used signed Vulpin copies on macOS arm64 with JDK 21, Gradle 9.9.2, Kotlin 2.3.20 and dependency artifacts already cached. Build shows worker elapsed time rounded to 0.1 seconds. The save-triggered run also waits the configured 160 ms debounce. The [desktop sample](../examples/compose-preview/README.md) renders a 480 × 238 frame. The [Android sample](../examples/layoutlib-preview/README.md) rendered an 840 × 399 frame with AGP 9.5.1, screenshot engine 0.0.1-alpha16 and Layoutlib 16.1.0.
+
+| Operation | Time |
+| --- | --- |
+| Desktop Preview, first frame with prior Gradle outputs | 8.5 s |
+| Desktop Preview, changed save with worker warm | 0.5 s in Build plus debounce |
+| Desktop compile, render and encode inside that warm worker | 448 ms |
+| Three further edits in a separate CLI worker trial | 371 ms, 328 ms, 312 ms |
+| Layoutlib, first frame from a fresh copy | 16.8 s |
+| Layoutlib, after changing strings.xml | 12.3 s |
+
+The desktop Preview previously took 9.3 seconds through Gradle on the small sample. This run skips Gradle for a changed saved source while the configured worker stays warm. It reuses loaded dependencies. It compiles the selected Kotlin file in full, and each frame has its own scene and classloader. Android uses Gradle's incremental build outputs and a fresh renderer. In the resource edit run, 13 Gradle tasks executed and 18 were up to date.
+
+Used `swift scripts/desktop-bench.swift --attach PID SAMPLES` during the workflows. The desktop refresh reached 516.3 MiB sampled process-tree RSS with two processes. An idle follow-up showed 109.7 MiB with one process. The first Layoutlib run reached 1,378.6 MiB sampled process-tree RSS with five processes and settled at 122.7 MiB after the build, with one process. Sampling can miss transient peaks and shared pages can be counted in multiple processes.
+
+
 ## Vulpin and Android Studio · 2026-12-31
 
 M1 Max, 32 GiB RAM, macOS 26.5.1 arm64. Vulpin 0.1.0 release from `9d83864` plus the local branding changes. Android Studio build `AI-262.10968.63.2622.17032966`, copied from the installed distribution into an isolated, ad-hoc signed benchmark bundle. Its application identifier and display name differ so Computer Use can target it without touching the existing Studio session. Bundled tools and VM options were preserved.

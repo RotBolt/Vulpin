@@ -62,6 +62,8 @@ cargo run --locked -- /absolute/path/to/project
 
 JDK, Kotlin, Gradle and Android SDK tools are installed separately. Follow the [Trails walkthrough](examples/trails/README.md) for Android and KMP. Only run builds in trusted projects. There is no notarized installer yet.
 
+Use **Preferences** or **Cmd+,** to select Light, Dark, or System appearance. See the [Preferences guide](docs/guide.md#preferences).
+
 ## Roadmap
 
 - [x] Native editor, navigation, split panes and terminal.
@@ -69,7 +71,7 @@ JDK, Kotlin, Gradle and Android SDK tools are installed separately. Follow the [
 - [x] Local agent adapter and reviewed edits.
 - [x] Kotlin diagnostics, semantic completion and Android variant sync.
 - [x] Sample Android build, emulator deployment and Compose JVM preview.
-- [ ] Faster Compose refresh and Android-specific rendering.
+- [x] Warm Compose preview refresh, a Layoutlib prototype and appearance preferences.
 - [ ] Broader KMP, generated-code and refactoring support.
 - [ ] More conflict types, multi-file agent review and client permissions.
 - [ ] Accessibility memory reclamation and large-project latency checks.
@@ -85,7 +87,7 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md). The [architecture](docs/architect
 
 ## Preview limits
 
-Kotlin and KMP coverage is incomplete. Compose preview is a configured JVM prototype. Accessibility-related memory retention remains open. No autosave or crash recovery yet. See the [guide](docs/guide.md#current-boundaries) for limits.
+Kotlin and KMP coverage is incomplete. Compose Preview supports configured desktop JVM and Layoutlib prototypes. Accessibility-related memory retention remains open. No autosave or crash recovery yet. See the [guide](docs/guide.md#current-boundaries) for limits.
 
 ## License
 

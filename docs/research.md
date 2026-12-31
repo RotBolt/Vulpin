@@ -42,3 +42,10 @@ The [Trails checks](../src/sync.rs) resolved a shared Kotlin function for both A
 The [sample](../examples/compose-preview/README.md) uses Compose Multiplatform 1.10.3 and Skiko to run a project-configured composable in an offscreen scene. It applies the Kotlin Compose compiler plugin at the Kotlin version. The signed Mac app displayed two different frames from a source edit and surfaced a real compiler error through Problems. The JVM prototype supports shared Compose UI. Android resource, theme and activity compatibility need a separate Layoutlib trial.
 
 K2 now queries the FIR scope of an inferred receiver for public members. It also reuses the frontend and classpath for repeated queries, while changed sources conservatively invalidate the resolved compilation. The [measurements](performance.md#warm-k2-and-compose-preview--2026-12-31) separate model reuse, changed-source analysis, rendering and Gradle time. Per-file FIR updates and a persistent Compose renderer remain open.
+
+
+## Warm Compose worker and Android Layoutlib · 2026-12-31
+
+The desktop experiment compiles a declared Kotlin file with the matching Compose compiler plugin and renders through an already loaded Compose Multiplatform runtime. Dependency resolution and worker compilation run in Gradle at startup. The worker drops each frame's scene and classloader and expires after a bounded request count or idle interval. The [Compose compiler guide](https://kotlinlang.org/docs/compose-compiler-migration-guide.html) documents matching the compiler plugin to the Kotlin version.
+
+The Android experiment uses AGP 9.5.1's host-side screenshot test suite and Layoutlib 16.1.0. It verifies Android resource lookup from compiled resources and redirects engine recording to the private output directory. The adapter relies on pinned experimental engine arguments. [Android's test suites guide](https://developer.android.com/studio/preview/compose-screenshot-testing-with-testsuites) describes the underlying host-side test lifecycle and variant setup. No Layoutlib runtime or JVM is bundled with Vulpin.

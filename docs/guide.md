@@ -27,12 +27,19 @@ Use a disposable project for initial verification. There is no installer, signin
 3. Open Terminal with Option+F12 or the bottom control. Type pwd and git status in a Git project. The shell starts in the project directory. Hide and reopen the terminal to keep the session. Use Shift+Page Up/Down for history. Closing a window ends its shell.
 4. Edit the same file outside Vulpin, then try to save a different change inside Vulpin. The status bar should report the conflict. Copy out any wanted edits before discarding and reopening.
 
+## Preferences
+
+Click **Preferences** in the top toolbar, press **Cmd+,** on macOS, or search for **Preferences** under **Commands**. Choose **System**, **Light**, or **Dark**. The change applies to all Vulpin windows and is saved immediately. The default is Dark.
+
+On macOS Vulpin stores the choice in `~/Library/Application Support/Vulpin/preferences.json`. To edit it directly, close Vulpin and set `"appearance"` to `"system"`, `"light"`, or `"dark"`. Set `VULPIN_CONFIG_DIR` to an absolute directory before launching to use a separate preferences file.
+
 ## Keyboard navigation
 
 | macOS | Action |
 | --- | --- |
 | Cmd+Shift+O or Cmd+P | Find a file by name, path or letters in order |
 | Cmd+Shift+P | Search and run a command |
+| Cmd+, | Open Preferences |
 | Cmd+B / Option+F7 | Go to a Kotlin definition / find usages |
 | Cmd+Option+O / Cmd+J | Filter Kotlin project symbols / complete an identifier |
 | Cmd+Option+K | Inspect a Kotlin expression with the installed K2 compiler |
@@ -74,7 +81,7 @@ Device control requires Android SDK Emulator, Platform-Tools and Build-Tools. Se
 
 ### Compose Preview prototype
 
-Open the [Compose sample](../examples/compose-preview/README.md) and choose **Build → Preview → Render preview**. Gradle compiles saved source and renders a frame from the root project's `:strandComposePreview` task. Use trusted projects. When a compiler error occurs, open it from **Problems**. The sample uses a desktop JVM renderer.
+From a trusted project, choose **Build → Preview → Render preview**. **Auto on** refreshes after saves while Preview is visible. **Problems** and **Output** report failures. The [desktop sample](../examples/compose-preview/README.md) compiles the selected saved source in a warm JVM. The [Android sample](../examples/layoutlib-preview/README.md) uses the Layoutlib screenshot engine and reuses Gradle build outputs.
 
 ### Tabs and breadcrumbs
 
