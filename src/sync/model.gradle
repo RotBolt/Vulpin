@@ -1,0 +1,144 @@
+// This init script belongs only to the explicit sync invocation. Use a
+// private report instead of mixing JSON with arbitrary Gradle stdout.
+import groovy.json.JsonOutput
+import org.gradle.api.artifacts.type.ArtifactTypeDefinition
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+
+def android = []
+def modelTask = "strandToolingModel"
+def selection = System.getProperty("strand.sync.task")
+def report = new File(System.getProperty("strand.sync.dir"), "model.json")
+def requireLimit = { count, max, what ->
+    if (count > max) throw new GradleException("Strand sync limit exceeded for " + what)
+}
+def taskPath = { project, name -> project.path == ":" ? (":" + name) : (project.path + ":" + name) }
+def paths = { files -> files.collect { it.absoluteFile.toPath().normalize().toString() }.unique() }
+
+gradle.beforeProject { p ->
+    if (gradle.parent != null) return
+    ["com.android.application", "com.android.library"].each { plugin ->
+        p.pluginManager.withPlugin(plugin) {
+            def api = p.extensions.getByName("androidComponents")
+            api.onVariants(api.selector().all(), { v ->
+                android.add([p, api, v, plugin == "com.android.application"])
+                requireLimit(android.size(), 512, "variants")
+            } as Action)
+        }
+    }
+    if (p != p.rootProject) return
+    p.tasks.register(modelTask) { task ->
+        task.doLast {
+            def result = [name: p.name, modules: [], variants: [], warnings: []]
+            def warn = { msg -> if (result.warnings.size() < 16) result.warnings.add(msg) }
+            def sources = { files ->
+                def roots = paths(files.findAll { it.isDirectory() })
+                requireLimit(roots.size(), 512, "source roots")
+                roots
+            }
+            // Defer compile dependency resolution until we know the selection.
+            def configs = [:]
+            def defaults = []
+            android.each { tuple ->
+                def (project, api, v, app) = tuple
+                def name = "assemble" + v.name.capitalize()
+                if (!project.tasks.names.contains(name)) {
+                    warn("Missing " + taskPath(project, name))
+                    return
+                }
+                def key = taskPath(project, name)
+                def dirs = [v.sources.java, v.sources.kotlin].findAll { it != null }
+                    .collectMany { it.all.get().collect { entry -> entry.asFile } }
+                def row = [module: project.path, name: v.name, task: key,
+                           roots: sources(dirs), classpath: []]
+                if (app) {
+                    row.application_id = v.applicationId.get()
+                    // AGP is on the plugin's classloader, not the init script's.
+                    def apk = v.class.classLoader.loadClass('com.android.build.api.artifact.SingleArtifact$APK')
+                    row.apk_dir = v.artifacts.get(apk.INSTANCE).get().asFile.absolutePath
+                    if (v.debuggable) defaults.add(key)
+                }
+                result.variants.add(row)
+                configs[key] = { [v.compileConfiguration, api.sdkComponents.bootClasspath.get()*.asFile] }
+            }
+            requireLimit(p.allprojects.size(), 256, "modules")
+            p.allprojects.each { q ->
+                def tasks = q.tasks.names.findAll { it != modelTask }
+                def kmp = q.pluginManager.hasPlugin("org.jetbrains.kotlin.multiplatform")
+                def jvm = q.pluginManager.hasPlugin("org.jetbrains.kotlin.jvm")
+                def kotlin = q.extensions.findByName("kotlin")
+                def targets = []
+                def sets = []
+                if (kmp || jvm) {
+                    sets.addAll(kotlin.sourceSets.names)
+                    (kmp ? kotlin.targets : [kotlin.target]).each { target ->
+                        def platform = target.platformType.toString()
+                        if (platform != "common") targets.add(target.name ?: platform)
+                        if (platform != "jvm") return
+                        def main = target.compilations.findByName("main")
+                        if (!main) return
+                        def key = taskPath(q, main.compileKotlinTaskName)
+                        def dirs = main.allKotlinSourceSets.collectMany { it.kotlin.srcDirs }
+                        def java = q.extensions.findByName("sourceSets")?.findByName("main")
+                        if (java) dirs.addAll(java.java.srcDirs)
+                        result.variants.add([module:q.path, name: target.name ?: platform, task:key,
+                                             roots:sources(dirs), classpath:[]])
+                        configs[key] = { [q.configurations.getByName(main.compileDependencyConfigurationName), []] }
+                    }
+                }
+                if (android.any { it[0] == q }) {
+                    targets.add("android")
+                    sets.addAll(q.extensions.getByName("android").sourceSets.names)
+                }
+                def preferred = ["build", "test", "check", "tasks", "assemble", "allTests", "jvmTest"]
+                preferred.addAll(result.variants.findAll { it.module == q.path }.collect { it.task.tokenize(":").last() })
+                // Include custom tasks as well as the primary build actions.
+                def ordered = preferred.findAll { tasks.contains(it) }
+                ordered.addAll(tasks.findAll { !ordered.contains(it) })
+                // Keep every compilation selectable even on large flavor matrices.
+                def taskLimit = Math.max(128, preferred.size())
+                result.modules.add([path:q.path, dir:q.projectDir.absolutePath,
+                    build_file:q.buildFile.isFile() ? q.buildFile.absolutePath : null,
+                    tasks:ordered.take(taskLimit).collect { taskPath(q,it) },
+                    targets:targets.unique(), source_sets:sets.unique().take(128)])
+            }
+            requireLimit(result.variants.size(), 512, "variants")
+            def rows = result.variants
+            def active = selection ?: defaults.find() ?: rows.find { it.application_id }?.task ?: rows.find()?.task
+            def chosen = rows.find { it.task == active }
+            if (active && !chosen) throw new GradleException("Selected Strand variant no longer exists")
+            result.selected = active
+            if (chosen) {
+                def (configuration, boot) = configs[active]()
+                chosen.classpath = paths(boot)
+                def incoming = configuration.incoming
+                // A project jar may not exist on a fresh checkout. Use sources
+                // for local dependencies without executing their producer tasks.
+                incoming.resolutionResult.allComponents.each { component ->
+                    def id = component.id
+                    if (!(id instanceof ProjectComponentIdentifier) || id.projectPath == chosen.module) return
+                    def dep = rows.find { candidate ->
+                        id.build.buildPath == ":" && candidate.module == id.projectPath &&
+                            component.variants.any { it.displayName == candidate.name + "ApiElements" ||
+                                (it.displayName == "apiElements" && candidate.name == "jvm") }
+                    }
+                    if (dep) chosen.roots.addAll(dep.roots)
+                    else warn("No source mapping for " + id.displayName)
+                }
+                chosen.roots = chosen.roots.unique()
+                requireLimit(chosen.roots.size(), 512, "active source roots")
+                def view = incoming.artifactView { cfg ->
+                    cfg.componentFilter { !(it instanceof ProjectComponentIdentifier) }
+                    if (boot) cfg.attributes.attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, "android-classes-jar")
+                    cfg.lenient(true)
+                }
+                def files = view.files.files
+                requireLimit(files.size(), 2048, "compile dependencies")
+                chosen.classpath.addAll(paths(files))
+                if (view.artifacts.failures) warn("Some compile dependencies could not be resolved")
+            }
+            def json = JsonOutput.toJson(result)
+            requireLimit(json.length(), 8 * 1024 * 1024, "model size")
+            report.setText(json, "UTF-8")
+        }
+    }
+}

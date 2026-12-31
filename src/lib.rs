@@ -13,6 +13,8 @@ pub mod gradle;
 #[cfg(feature = "desktop")]
 pub mod kotlin;
 pub mod navigation;
+#[cfg(all(unix, feature = "desktop"))]
+pub mod sync;
 use std::{
     fs::{self, OpenOptions},
     io::{self, Read, Write},

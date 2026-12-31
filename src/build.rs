@@ -142,13 +142,23 @@ impl Project {
         &self,
         task: &str,
         cancel: &AtomicBool,
-        mut emit: impl FnMut(BuildEvent),
+        emit: impl FnMut(BuildEvent),
     ) -> io::Result<BuildResult> {
         if !valid_task(task) {
             return Err(err(
                 "Choose a single Gradle task such as :app:assembleDebug",
             ));
         }
+        self.run_gradle_args(&[task.as_ref()], cancel, emit)
+    }
+
+    // Only internal callers may pass Gradle flags. User task names go through valid_task.
+    pub(crate) fn run_gradle_args(
+        &self,
+        args: &[&std::ffi::OsStr],
+        cancel: &AtomicBool,
+        mut emit: impl FnMut(BuildEvent),
+    ) -> io::Result<BuildResult> {
         if cancel.load(Ordering::Relaxed) {
             return Ok(CANCELLED);
         }
@@ -158,7 +168,7 @@ impl Project {
         let (mut read, write) = UnixStream::pair()?;
         read.set_nonblocking(true)?;
         let mut child = command(&self.0)?
-            .arg(task)
+            .args(args)
             .stdin(Stdio::null())
             .stdout(OwnedFd::from(write.try_clone()?))
             .stderr(OwnedFd::from(write))

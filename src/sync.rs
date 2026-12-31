@@ -1,0 +1,336 @@
+//! Explicit sync evaluates trusted Gradle logic and resolves one compile classpath.
+//! Keep file discovery separate so opening a project cannot trigger a build.
+use crate::{
+    Project,
+    build::BuildEvent,
+    err,
+    gradle::{GradleModule, GradleProject},
+};
+use serde::Deserialize;
+use std::{
+    collections::HashSet,
+    ffi::OsString,
+    fs,
+    io::{self, Read},
+    path::{Component, Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
+};
+
+#[derive(Clone, Debug)]
+pub struct SyncModel {
+    pub project: GradleProject,
+    pub variants: Vec<Variant>,
+    /// Only the active entry includes resolved dependencies. To switch, pass
+    /// the chosen task selector back into sync_gradle.
+    pub active: Option<usize>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Variant {
+    pub module: String,
+    pub name: String,
+    /// Fully qualified task selector, unique even across modules.
+    pub task: String,
+    pub application_id: Option<String>,
+    /// AGP's output directory, relative to the workspace.
+    pub apk_dir: Option<PathBuf>,
+    /// Existing project-relative source directories.
+    pub roots: Vec<PathBuf>,
+    /// Absolute paths to SDK and dependency files.
+    pub classpath: Vec<PathBuf>,
+}
+
+#[derive(Deserialize)]
+struct Report {
+    name: String,
+    modules: Vec<Module>,
+    variants: Vec<Variant>,
+    selected: Option<String>,
+    warnings: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct Module {
+    path: String,
+    dir: PathBuf,
+    build_file: Option<PathBuf>,
+    source_sets: Vec<String>,
+    targets: Vec<String>,
+    tasks: Vec<String>,
+}
+
+impl Project {
+    /// Blocking. Non-zero exit, cancellation, malformed output and stale
+    /// selections never produce a partial model.
+    pub fn sync_gradle(
+        &self,
+        selected: Option<&str>,
+        cancel: &AtomicBool,
+        emit: impl FnMut(BuildEvent),
+    ) -> io::Result<SyncModel> {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        let scratch = tempfile::Builder::new().prefix("strand-sync-").tempdir()?;
+        let script = scratch.path().join("model.gradle");
+        fs::write(&script, include_str!("sync/model.gradle"))?;
+        let mut output = OsString::from("-Dstrand.sync.dir=");
+        output.push(scratch.path());
+        let selection = format!("-Dstrand.sync.task={}", selected.unwrap_or_default());
+        let result = self.run_gradle_args(
+            &[
+                "--no-configuration-cache".as_ref(),
+                "--no-configure-on-demand".as_ref(),
+                "--no-parallel".as_ref(),
+                "--init-script".as_ref(),
+                script.as_os_str(),
+                &output,
+                selection.as_ref(),
+                ":strandToolingModel".as_ref(),
+            ],
+            cancel,
+            emit,
+        )?;
+        if result.cancelled || cancel.load(Ordering::Relaxed) {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        if !result.success {
+            return Err(err("Gradle sync failed. See Build output."));
+        }
+        let report = scratch.path().join("model.json");
+        if !report.symlink_metadata()?.is_file() {
+            return Err(err("Expected a regular Gradle model file"));
+        }
+        let mut bytes = vec![];
+        fs::File::open(report)?
+            .take(crate::MAX + 1)
+            .read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > crate::MAX {
+            return Err(err("Gradle model exceeds 8 MiB"));
+        }
+        let data: Report = serde_json::from_slice(&bytes).map_err(io::Error::other)?;
+        data.import(self, selected)
+    }
+}
+
+// Some output directories do not exist on the first sync. Check every
+// existing ancestor and reject parent segments even after the first gap.
+fn relative(project: &Project, absolute: &Path) -> Option<PathBuf> {
+    let path = absolute.strip_prefix(&project.0).ok()?;
+    if !path.components().all(|c| matches!(c, Component::Normal(_))) {
+        return None;
+    }
+    match project.resolve(path) {
+        Ok(_) => Some(path.to_owned()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Some(path.to_owned()),
+        Err(_) => None,
+    }
+}
+
+impl Report {
+    fn import(self, root: &Project, requested: Option<&str>) -> io::Result<SyncModel> {
+        if self.modules.is_empty() || self.modules.len() > 256 || self.variants.len() > 512 {
+            return Err(err("Invalid Gradle model size"));
+        }
+        if requested.is_some() && requested != self.selected.as_deref() {
+            return Err(err("Selected Gradle variant changed. Sync again."));
+        }
+        let settings = ["settings.gradle", "settings.gradle.kts"]
+            .into_iter()
+            .map(PathBuf::from)
+            .find(|path| root.resolve(path).is_ok_and(|p| p.is_file()));
+        let mut model = GradleProject {
+            name: self.name,
+            settings,
+            wrapper: root
+                .resolve(Path::new("gradlew"))
+                .is_ok_and(|p| p.is_file()),
+            modules: vec![],
+            warnings: self.warnings,
+        };
+        let mut variants = vec![];
+        let mut seen = HashSet::new();
+        for m in self.modules {
+            let Some(dir) = relative(root, &m.dir) else {
+                model
+                    .warnings
+                    .push(format!("Skipped external module {}", m.path));
+                continue;
+            };
+            if !seen.insert(m.path.clone()) || m.tasks.len() > 512 + 7 || m.source_sets.len() > 128
+            {
+                return Err(err("Invalid Gradle module"));
+            }
+            model.modules.push(GradleModule {
+                path: m.path,
+                dir,
+                build_file: m.build_file.and_then(|p| relative(root, &p)),
+                tasks: m.tasks,
+                targets: m.targets,
+                variants: vec![],
+                source_sets: m.source_sets,
+            });
+        }
+        if !model
+            .modules
+            .iter()
+            .any(|m| m.path == ":" && m.dir == Path::new(""))
+        {
+            return Err(err("Gradle root does not match this project"));
+        }
+        seen.clear();
+        for mut row in self.variants {
+            let Some(module) = model.modules.iter_mut().find(|m| m.path == row.module) else {
+                continue;
+            };
+            if !module.tasks.contains(&row.task)
+                || !seen.insert(row.task.clone())
+                || row.roots.len() > 512
+                || row.classpath.len() > 2112
+            {
+                return Err(err("Invalid Gradle variant"));
+            }
+            row.apk_dir = row
+                .apk_dir
+                .and_then(|p| relative(root, &p))
+                .filter(|p| p != Path::new(""));
+            let count = row.roots.len();
+            row.roots = row
+                .roots
+                .into_iter()
+                .filter_map(|p| relative(root, &p))
+                .filter(|p| !p.as_os_str().is_empty() && root.0.join(p).is_dir())
+                .collect();
+            if row.roots.len() != count {
+                model.warnings.push(format!(
+                    "Skipped unsafe or missing source directories for {}",
+                    row.task
+                ));
+            }
+            row.classpath
+                .retain(|p| p.is_absolute() && (p.is_file() || p.is_dir()));
+            module.variants.push(row.name.clone());
+            variants.push(row);
+        }
+        let active = self
+            .selected
+            .map(|key| {
+                variants
+                    .iter()
+                    .position(|v| v.task == key)
+                    .ok_or_else(|| err("Selected Gradle variant is unavailable"))
+            })
+            .transpose()?;
+        if active.is_none() && !variants.is_empty() {
+            return Err(err("Gradle did not select a variant"));
+        }
+        Ok(SyncModel {
+            project: model,
+            variants,
+            active,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_mismatched_selection_paths_and_cancelled_sync() {
+        let temp = tempfile::tempdir().unwrap();
+        let p = Project::open(temp.path()).unwrap();
+        assert!(relative(&p, &p.0.join("../out")).is_none());
+        assert!(relative(&p, &p.0.join("new/../out")).is_none());
+        std::os::unix::fs::symlink("/tmp", p.0.join("link")).unwrap();
+        assert!(relative(&p, &p.0.join("link/file")).is_none());
+        let report = Report {
+            name: "test".into(),
+            modules: vec![Module {
+                path: ":".into(),
+                dir: p.0.clone(),
+                build_file: None,
+                source_sets: vec![],
+                targets: vec![],
+                tasks: vec![],
+            }],
+            variants: vec![],
+            selected: None,
+            warnings: vec![],
+        };
+        assert!(report.import(&p, Some(":app:assembleMissing")).is_err());
+        assert_eq!(
+            p.sync_gradle(None, &AtomicBool::new(true), |_| {})
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::Interrupted
+        );
+    }
+
+    #[test]
+    fn android_flavors_and_compiler_scope() {
+        // Opt in with a disposable copy of examples/trails. Sync executes its build logic.
+        let Some(root) = std::env::var_os("STRAND_TRAILS_TEST") else {
+            return;
+        };
+        let p = Project::open(root).unwrap();
+        let cancel = AtomicBool::new(false);
+        for (name, flavor, inactive) in
+            [("demoDebug", "demo", "full"), ("fullDebug", "full", "demo")]
+        {
+            let task = format!(":app:assemble{}{}", name[..1].to_uppercase(), &name[1..]);
+            let model = p
+                .sync_gradle(Some(&task), &cancel, |e| eprintln!("{e:?}"))
+                .unwrap();
+            let active = &model.variants[model.active.unwrap()];
+            eprintln!("{active:?}");
+            assert_eq!(active.name, name);
+            assert_eq!(
+                active.application_id.as_deref(),
+                Some(format!("org.example.trails.{flavor}").as_str())
+            );
+            assert!(
+                active
+                    .roots
+                    .iter()
+                    .any(|r| r.starts_with(format!("app/src/{flavor}")))
+            );
+            assert!(
+                !active
+                    .roots
+                    .iter()
+                    .any(|r| r.starts_with(format!("app/src/{inactive}")))
+            );
+            assert!(
+                active
+                    .roots
+                    .iter()
+                    .any(|r| r.starts_with("shared/src/commonMain"))
+            );
+            assert!(active.classpath.iter().any(|p| p.ends_with("android.jar")));
+            let path = Path::new("app/src/main/kotlin/org/example/trails/MainActivity.kt");
+            let source = p.read(path).unwrap().saved;
+            let offset = source.find("trailLabel(trail)").unwrap() + 4;
+            let scope = crate::compiler::Scope {
+                roots: active.roots.clone(),
+                classpath: active.classpath.clone(),
+            };
+            let res = p
+                .analyze_kotlin::<String>(path, offset, &[], &scope, &cancel)
+                .unwrap();
+            eprintln!("{res:?}");
+            assert!(res.inferred.unwrap().contains("String"));
+            assert!(
+                res.definition
+                    .unwrap()
+                    .path
+                    .starts_with("shared/src/commonMain")
+            );
+            assert!(
+                !res.diagnostics
+                    .iter()
+                    .any(|d| d.severity == crate::build::Severity::Error)
+            );
+        }
+    }
+}
