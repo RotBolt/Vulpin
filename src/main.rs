@@ -57,6 +57,8 @@ struct Tab {
 }
 struct Studio {
     #[cfg(unix)]
+    devices: builds::Devices,
+    #[cfg(unix)]
     builds: builds::Builds,
     #[cfg(unix)]
     agent: agent::Agent,
@@ -100,6 +102,8 @@ impl Studio {
         });
         let mut s = Self {
             #[cfg(unix)]
+            devices: builds::Devices::default(),
+            #[cfg(unix)]
             builds: builds::Builds::default(),
             #[cfg(unix)]
             agent: agent::Agent::default(),
@@ -140,8 +144,8 @@ impl Studio {
     }
     fn can_close(&mut self, cx: &mut Context<Self>) -> bool {
         #[cfg(unix)]
-        if self.builds.busy() {
-            self.status = "Cancel the Gradle task or wait for it to finish".into();
+        if self.builds.busy() || self.devices.busy() {
+            self.status = "Finish or cancel the active Build or Devices operation".into();
             cx.notify();
             return false;
         }
@@ -301,6 +305,13 @@ impl Studio {
             {
                 let refresh = !t.buffer.dirty() || s.confirm;
                 t.buffer.changed();
+                #[cfg(unix)]
+                {
+                    s.invalidate_analysis(cx);
+                    if let Some(i) = s.tabs.iter().position(|t| t.state == source) {
+                        s.config_changed(i, cx);
+                    }
+                }
                 s.confirm = false;
                 if s.picker.as_ref().is_some_and(|p| p.mode == Mode::Text) {
                     s.query(cx);
@@ -415,6 +426,8 @@ impl Studio {
             Some(self.active)
         };
         let removed = self.tabs.remove(index);
+        #[cfg(unix)]
+        self.invalidate_analysis(cx);
         let path = removed.buffer.path().to_owned();
         self.closed.retain(|p| *p != path);
         self.closed.push(path);
@@ -629,6 +642,8 @@ impl Studio {
                 "e" => self.show_picker(Mode::Tabs, w, cx),
                 #[cfg(unix)]
                 "0" => self.toggle_build(w, cx),
+                #[cfg(unix)]
+                "k" if m.alt => self.check_kotlin(w, cx),
                 "b" => self.kotlin(strand::kotlin::Query::Definition, w, cx),
                 "j" => self.kotlin(strand::kotlin::Query::Completion, w, cx),
                 "o" if m.alt => self.kotlin(strand::kotlin::Query::Symbols, w, cx),
@@ -877,10 +892,11 @@ impl Render for Studio {
         });
         #[cfg(unix)]
         if self.builds.visible {
-            body = body.child(
-                self.builds
-                    .panel(self.panels.extent(Panel::Terminal, viewport), cx),
-            );
+            body = body.child(self.builds.panel(
+                self.panels.extent(Panel::Terminal, viewport),
+                &self.devices,
+                cx,
+            ));
         } else if self.agent.visible {
             body = body.child(self.agent.panel(cx));
         }

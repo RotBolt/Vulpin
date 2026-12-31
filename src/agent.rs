@@ -448,6 +448,8 @@ impl Studio {
             match result {
                 Ok(()) => {
                     self.select(i, w, cx);
+                    self.invalidate_analysis(cx);
+                    self.config_changed(i, cx);
                     self.agent.finish(
                         id,
                         "accepted",

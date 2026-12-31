@@ -16,6 +16,13 @@ struct Entry {
     run: fn(&mut Studio, &mut Window, &mut Context<Studio>),
 }
 
+#[cfg(unix)]
+impl Palette {
+    pub(super) fn is_kotlin(&self) -> bool {
+        self.kotlin.is_some()
+    }
+}
+
 pub(super) struct Palette {
     kotlin: Option<intelligence::Lookup>,
     state: Entity<CommandState>,
@@ -79,6 +86,13 @@ impl Studio {
             add("Git", "File Diff", "", Self::file_diff);
             add("Git", "Git Blame", "", Self::blame);
             if language(self.tabs[self.active].buffer.path()) == "kotlin" {
+                #[cfg(unix)]
+                add(
+                    "Kotlin",
+                    "Inspect with Kotlin Compiler",
+                    "Cmd Option K",
+                    Self::check_kotlin,
+                );
                 add("Kotlin", "Go to Definition", "Cmd B", |s, w, cx| {
                     s.kotlin(Query::Definition, w, cx)
                 });
@@ -103,6 +117,15 @@ impl Studio {
         add("View", "Toggle Terminal", "Option F12", Self::terminal);
         #[cfg(unix)]
         add("Gradle", "Toggle Build", "Cmd 0", Self::toggle_build);
+        #[cfg(unix)]
+        add("Gradle", "Sync Gradle Project", "", Self::sync_project);
+        #[cfg(unix)]
+        add(
+            "Android",
+            "Android Emulator Devices",
+            "",
+            Self::show_devices,
+        );
         #[cfg(unix)]
         if self.builds.busy() {
             add("Gradle", "Cancel Build", "", |s, _, cx| s.cancel_build(cx));

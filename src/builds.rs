@@ -1,5 +1,9 @@
 //! Per-window Gradle task selection, output and compiler locations.
 use super::*;
+mod devices;
+mod semantic;
+mod variants;
+pub(crate) use devices::Devices;
 use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::{
     base::input::{Diagnostic as Marker, DiagnosticSeverity, RopeExt},
@@ -15,6 +19,7 @@ use std::{
     },
     time::{Duration, SystemTime},
 };
+use strand::sync::SyncModel;
 use strand::{
     build::{BuildEvent, BuildResult, Diagnostic, Severity},
     gradle::GradleProject,
@@ -29,12 +34,19 @@ const FAILURE: u32 = 0xff9f95;
 enum Page {
     #[default]
     Project,
+    Variants,
+    Kotlin,
+    Devices,
     Output,
     Problems,
 }
 
 #[derive(Default)]
 pub(super) struct Builds {
+    variants: Vec<strand::sync::Variant>,
+    active: Option<usize>,
+    analysis: semantic::Inspection,
+    syncing: bool,
     pub visible: bool,
     input: Option<Entity<InputState>>,
     loading: bool,
@@ -60,8 +72,15 @@ impl Drop for Builds {
 }
 
 enum Message {
+    Model(Box<SyncModel>),
     Output(BuildEvent),
     Done(io::Result<BuildResult>),
+}
+
+enum Job {
+    Task(String),
+    Sync(Option<String>),
+    Launch(devices::Launch),
 }
 
 impl Studio {
@@ -88,6 +107,9 @@ impl Studio {
             return;
         }
         self.builds.loading = true;
+        self.builds.variants.clear();
+        self.builds.active = None;
+        self.invalidate_analysis(cx);
         self.builds.page = Page::Project;
         self.builds.note = "Reading Gradle files…".into();
         let p = self.project.clone();
@@ -103,6 +125,9 @@ impl Studio {
                 }
                 let b = &mut s.builds;
                 b.loading = false;
+                if b.syncing || !b.variants.is_empty() {
+                    return;
+                }
                 b.model = None;
                 b.note = match result {
                     Ok(Some(model)) => {
@@ -126,6 +151,11 @@ impl Studio {
     }
 
     pub(super) fn cancel_build(&mut self, cx: &mut Context<Self>) {
+        if let Some(flag) = &self.builds.analysis.flag {
+            flag.store(true, Ordering::Release);
+            self.builds.analysis.status = "Cancelling compiler…".into();
+            cx.notify();
+        }
         if let Some(cancel) = &self.builds.cancel {
             cancel.store(true, Ordering::Release);
             self.builds.summary = "Cancelling…".into();
@@ -135,6 +165,20 @@ impl Studio {
 
     fn run_build(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if self.builds.busy() || self.builds.loading || self.builds.model.is_none() {
+            return;
+        }
+        let Some(input) = &self.builds.input else {
+            return;
+        };
+        self.run_job(
+            Job::Task(input.read(cx).text().to_string().trim().to_owned()),
+            w,
+            cx,
+        );
+    }
+
+    fn run_job(&mut self, job: Job, w: &mut Window, cx: &mut Context<Self>) {
+        if self.builds.busy() {
             return;
         }
         if self.tabs.iter().any(|t| {
@@ -147,9 +191,14 @@ impl Studio {
             return;
         }
         self.select(self.active, w, cx);
+        self.invalidate_analysis(cx);
         let b = &mut self.builds;
-        let Some(input) = &b.input else { return };
-        let task = input.read(cx).text().to_string().trim().to_owned();
+        b.syncing = matches!(job, Job::Sync(_));
+        let task = match &job {
+            Job::Task(t) => t.clone(),
+            Job::Sync(v) => format!("Gradle sync  {}", v.as_deref().unwrap_or_default()),
+            Job::Launch(run) => format!("{}  →  {}", run.task, run.serial()),
+        };
         let flag = Arc::new(AtomicBool::new(false));
         b.page = Page::Output;
         b.log.clear();
@@ -172,35 +221,76 @@ impl Studio {
         let (tx, rx) = async_channel::bounded(128);
         let start = Instant::now();
         // Backpressure on a dedicated thread never blocks the UI executor.
-        let name = task.clone();
         let worker = std::thread::Builder::new()
             .name("strand-gradle".into())
             .spawn(move || {
-                let result = p.run_gradle(&name, &flag, |event| {
+                let emit = |event| {
                     if !flag.load(Ordering::Relaxed) {
                         let _ = tx.send_blocking(Message::Output(event));
                     }
-                });
+                };
+                let result = match job {
+                    Job::Task(name) => p.run_gradle(&name, &flag, emit),
+                    Job::Sync(selected) => {
+                        p.sync_gradle(selected.as_deref(), &flag, emit)
+                            .map(|model| {
+                                let _ = tx.send_blocking(Message::Model(Box::new(model)));
+                                BuildResult {
+                                    success: true,
+                                    cancelled: false,
+                                    code: Some(0),
+                                }
+                            })
+                    }
+                    Job::Launch(run) => run.execute(&p, &flag, emit),
+                };
                 let _ = tx.send_blocking(Message::Done(result));
             });
         if let Err(e) = worker {
             b.finish(Err(e), &task, start);
         } else {
-            cx.spawn(async move |me, cx| {
+            cx.spawn_in(w, async move |me, cx| {
+                let mut pending = None;
                 loop {
                     let first = rx.recv().await;
                     let mut done = false;
                     if me
-                        .update(cx, |s, cx| {
+                        .update_in(cx, |s, w, cx| {
                             let b = &mut s.builds;
                             let mut next = Some(first.unwrap_or_else(|_| {
                                 Message::Done(Err(io::Error::other("Build worker stopped")))
                             }));
                             for _ in 0..128 {
                                 match next.take().or_else(|| rx.try_recv().ok()) {
+                                    Some(Message::Model(m)) => pending = Some(m),
                                     Some(Message::Output(event)) => b.record(event),
                                     Some(Message::Done(result)) => {
+                                        let cancelled = b
+                                            .cancel
+                                            .as_ref()
+                                            .is_some_and(|c| c.load(Ordering::Acquire));
+                                        let result = if cancelled {
+                                            Ok(BuildResult {
+                                                success: false,
+                                                cancelled: true,
+                                                code: None,
+                                            })
+                                        } else {
+                                            result
+                                        };
+                                        let synced = result.as_ref().is_ok_and(|r| r.success)
+                                            && pending.is_some();
                                         b.finish(result, &task, start);
+                                        if synced && let Some(model) = pending.take() {
+                                            b.use_model(*model, w, cx);
+                                            if s.palette.as_ref().is_some_and(|p| p.is_kotlin()) {
+                                                s.palette = None;
+                                                s.root_focus.focus(w, cx);
+                                                if let Some(tab) = s.tabs.get(s.active) {
+                                                    tab.state.update(cx, |e, cx| e.focus(w, cx));
+                                                }
+                                            }
+                                        }
                                         done = true;
                                         break;
                                     }
@@ -303,7 +393,7 @@ impl Studio {
 
 impl Builds {
     pub(super) fn busy(&self) -> bool {
-        self.cancel.is_some()
+        self.cancel.is_some() || self.analysis.flag.is_some()
     }
     pub(super) fn label(&self) -> &'static str {
         if self.busy() {
@@ -333,6 +423,7 @@ impl Builds {
     }
 
     fn finish(&mut self, result: io::Result<BuildResult>, task: &str, start: Instant) {
+        self.syncing = false;
         self.cancel = None;
         let (label, color) = match result {
             Ok(r) if r.cancelled => ("Cancelled", DIM),
@@ -355,27 +446,29 @@ impl Builds {
 }
 
 impl Builds {
-    pub(super) fn panel(&self, height: Pixels, cx: &Context<Studio>) -> Div {
+    pub(super) fn panel(&self, height: Pixels, devices: &Devices, cx: &Context<Studio>) -> Div {
         let mut bar = div()
             .flex()
             .items_center()
-            .gap_2()
+            .gap_1()
             .h(px(42.))
             .flex_shrink_0()
             .px_3()
             .bg(rgb(PANEL))
-            .child(div().font_weight(FontWeight::SEMIBOLD).child("Gradle"));
+            .child(div().font_weight(FontWeight::SEMIBOLD).child("Build"));
         for (label, page) in [
-            ("Project tasks", Page::Project),
+            ("Tasks", Page::Project),
+            ("Variants", Page::Variants),
+            ("Kotlin", Page::Kotlin),
+            ("Devices", Page::Devices),
             ("Output", Page::Output),
             ("Problems", Page::Problems),
         ] {
             bar = bar.child(
                 action(label)
                     .when(self.page == page, |d| d.bg(rgb(0x324561)))
-                    .on_click(cx.listener(move |s, _, _, cx| {
-                        s.builds.page = page;
-                        cx.notify();
+                    .on_click(cx.listener(move |s, _, w, cx| {
+                        s.open_page(page, w, cx);
                     })),
             );
         }
@@ -396,24 +489,48 @@ impl Builds {
             .child(div().flex_1());
         if self.busy() {
             bar = bar.child(
-                action("Cancel build")
-                    .text_color(rgb(FAILURE))
-                    .on_click(cx.listener(|s, _, _, cx| s.cancel_build(cx))),
+                action(if self.analysis.flag.is_some() {
+                    "Cancel compiler"
+                } else {
+                    "Cancel build"
+                })
+                .text_color(rgb(FAILURE))
+                .on_click(cx.listener(|s, _, _, cx| s.cancel_build(cx))),
             );
         } else {
-            if let Some(input) = &self.input
+            if matches!(self.page, Page::Project | Page::Output | Page::Problems)
+                && let Some(input) = &self.input
                 && self.model.is_some()
                 && !self.loading
             {
                 bar = bar
-                    .child(div().min_w_0().w(px(220.)).child(Input::new(input)))
+                    .child(div().min_w_0().w(px(184.)).child(Input::new(input)))
                     .child(
                         action("Run task")
                             .bg(rgb(0x324561))
                             .on_click(cx.listener(|s, _, w, cx| s.run_build(w, cx))),
                     );
             }
-            bar = bar.child(action("Rescan").on_click(cx.listener(|s, _, _, cx| s.discover(cx))));
+            bar = match self.page {
+                Page::Variants => bar.child(
+                    action("Sync Gradle")
+                        .bg(rgb(0x324561))
+                        .on_click(cx.listener(|s, _, w, cx| s.sync_project(w, cx))),
+                ),
+                Page::Kotlin => bar.child(
+                    action("Inspect at caret")
+                        .bg(rgb(0x324561))
+                        .on_click(cx.listener(|s, _, w, cx| s.check_kotlin(w, cx))),
+                ),
+                Page::Devices => bar.child(
+                    action("Refresh devices")
+                        .on_click(cx.listener(|s, _, _, cx| s.refresh_devices(cx))),
+                ),
+                Page::Project => {
+                    bar.child(action("Rescan").on_click(cx.listener(|s, _, _, cx| s.discover(cx))))
+                }
+                _ => bar,
+            };
         }
         bar = bar.child(action("Hide").on_click(cx.listener(|s, _, w, cx| s.toggle_build(w, cx))));
         let mut root = div()
@@ -435,7 +552,14 @@ impl Builds {
             .px_3()
             .gap_3()
             .text_size(px(12.));
-        if self.page == Page::Project {
+        if matches!(self.page, Page::Kotlin | Page::Variants | Page::Devices) {
+            let label = match self.page {
+                Page::Devices => devices.status.clone(),
+                Page::Kotlin => self.analysis.status.clone(),
+                _ => self.variant_label(),
+            };
+            line = line.child(div().text_color(rgb(BLUE)).truncate().child(label));
+        } else if self.page == Page::Project {
             line = line.child(
                 div()
                     .text_color(rgb(BLUE))
@@ -469,11 +593,18 @@ impl Builds {
             div()
                 .text_color(rgb(DIM))
                 .truncate()
-                .child("Run tasks only in trusted projects"),
+                .child(match self.page {
+                    Page::Kotlin => "Includes unsaved edits",
+                    Page::Devices => "Build & run installs the selected APK",
+                    _ => "Run tasks only in trusted projects",
+                }),
         );
         root = root.child(line);
         let body = div().flex_1().min_h_0().overflow_hidden();
         root = root.child(match self.page {
+            Page::Variants => body.child(self.variants(cx)),
+            Page::Devices => body.child(devices.render(self, cx)),
+            Page::Kotlin => body.child(self.analysis.render(self, cx)),
             Page::Project => {
                 let mut list = div().id("gradle-modules").size_full().overflow_y_scroll();
                 if let Some(model) = &self.model {
@@ -529,7 +660,7 @@ impl Builds {
                             .gap_2()
                             .h(px(26.))
                             .overflow_x_scroll();
-                        for (j, task) in m.tasks.iter().enumerate() {
+                        for (j, task) in m.tasks.iter().take(16).enumerate() {
                             let selector = task.clone();
                             choices = choices.child(
                                 div()

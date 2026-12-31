@@ -1,0 +1,375 @@
+//! K2 operates on one immutable set of live snapshots. No writes to the workspace.
+use super::*;
+use strand::compiler::{Analysis, Scope};
+use strand::kotlin::Hit;
+
+#[derive(Default)]
+pub(super) struct Inspection {
+    pub(super) flag: Option<Arc<AtomicBool>>,
+    pub(super) status: String,
+    result: Option<Analysis>,
+}
+
+impl Drop for Inspection {
+    fn drop(&mut self) {
+        if let Some(f) = &self.flag {
+            f.store(true, Ordering::Release);
+        }
+    }
+}
+
+impl Studio {
+    pub(crate) fn invalidate_analysis(&mut self, cx: &mut Context<Self>) {
+        let view = &mut self.builds.analysis;
+        if let Some(flag) = &view.flag {
+            flag.store(true, Ordering::Release);
+        }
+        if let Some(result) = view.result.take() {
+            for tab in &self.tabs {
+                if result
+                    .diagnostics
+                    .iter()
+                    .any(|d| d.path == tab.buffer.path())
+                {
+                    tab.state.update(cx, |editor, cx| {
+                        if let Some(set) = editor.diagnostics_mut() {
+                            set.clear();
+                            cx.notify();
+                        }
+                    })
+                }
+            }
+            view.status = "Inputs changed · inspect again".into();
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn check_kotlin(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.builds.busy() {
+            return;
+        }
+        self.open_page(Page::Kotlin, w, cx);
+        self.invalidate_analysis(cx);
+        let Some(tab) = self
+            .tabs
+            .get(self.active)
+            .filter(|t| t.buffer.path().extension().is_some_and(|e| e == "kt"))
+        else {
+            self.builds.analysis.status =
+                "Open a .kt source file and place the caret on an expression".into();
+            cx.notify();
+            return;
+        };
+        let path = tab.buffer.path().to_owned();
+        let offset = tab.state.read(cx).cursor();
+        let (label, scope) = match self.builds.active_variant() {
+            Some(v) if v.roots.is_empty() => {
+                self.builds.analysis.status =
+                    "No sources in this variant · choose another compilation".into();
+                cx.notify();
+                return;
+            }
+            Some(v) => (
+                format!("{} / {}", v.module, v.name),
+                Scope {
+                    roots: v.roots.clone(),
+                    classpath: v.classpath.clone(),
+                },
+            ),
+            None => (
+                "Project sources · no Gradle classpath".into(),
+                Scope::default(),
+            ),
+        };
+        let live: Vec<_> = self
+            .tabs
+            .iter()
+            .filter(|t| {
+                matches!(
+                    t.buffer.path().extension().and_then(|e| e.to_str()),
+                    Some("kt" | "java")
+                )
+            })
+            .map(|t| (t.buffer.path().to_owned(), t.state.read(cx).text().clone()))
+            .collect();
+        let revisions: Vec<_> = self.tabs.iter().map(|t| t.buffer.revision()).collect();
+        let flag = Arc::new(AtomicBool::new(false));
+        self.builds.analysis.flag = Some(flag.clone());
+        self.builds.analysis.status = format!("Analyzing {}   ·   {label}…", name(&path));
+        let project = self.project.clone();
+        let start = Instant::now();
+        let worker = flag.clone();
+        let file = name(&path);
+        let task = cx.background_executor().spawn(async move {
+            let result = project.analyze_kotlin(&path, offset, &live, &scope, &worker);
+            (result, live)
+        });
+        cx.spawn(async move |me, cx| {
+            let (result, live) = task.await;
+            let _ = me.update(cx, |s, cx| {
+                let view = &mut s.builds.analysis;
+                if !view.flag.as_ref().is_some_and(|f| Arc::ptr_eq(&flag, f)) {
+                    return;
+                }
+                view.flag = None;
+                cx.notify();
+                if flag.load(Ordering::Acquire)
+                    || !s.tabs.iter().map(|t| t.buffer.revision()).eq(revisions)
+                    || live.iter().any(|(path, text)| {
+                        !s.tabs
+                            .iter()
+                            .any(|t| t.buffer.path() == path && t.state.read(cx).text() == text)
+                    })
+                {
+                    view.status = "Analysis cancelled or inputs changed · inspect again".into();
+                    return;
+                }
+                let r = match result {
+                    Ok(r) => r,
+                    Err(e) => {
+                        view.status = e.to_string();
+                        return;
+                    }
+                };
+                for tab in &s.tabs {
+                    let mut marks: Vec<_> = r
+                        .locations
+                        .iter()
+                        .zip(&r.diagnostics)
+                        .filter_map(|(h, d)| {
+                            let h = h.as_ref()?;
+                            (h.path == tab.buffer.path()).then_some((h, d))
+                        })
+                        .collect();
+                    if marks.is_empty() {
+                        continue;
+                    }
+                    marks.sort_by_key(|(h, _)| h.range.start);
+                    tab.state.update(cx, |e, cx| {
+                        let text = e.text().clone();
+                        if let Some(set) = e.diagnostics_mut() {
+                            set.reset(&text);
+                            for (hit, d) in marks {
+                                let span = text.offset_to_position(hit.range.start)
+                                    ..text.offset_to_position(hit.range.end);
+                                set.push(
+                                    Marker::new(span, d.message.clone())
+                                        .with_source("Kotlin K2")
+                                        .with_severity(if d.severity == Severity::Error {
+                                            DiagnosticSeverity::Error
+                                        } else {
+                                            DiagnosticSeverity::Warning
+                                        }),
+                                );
+                            }
+                            cx.notify();
+                        }
+                    });
+                }
+                view.status = format!(
+                    "Kotlin K2   ·   {file}   ·   {label}   ·   {} files   ·   {:.2}s",
+                    r.sources,
+                    start.elapsed().as_secs_f32()
+                );
+                view.result = Some(r);
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn compiler_jump(&mut self, hit: Hit, w: &mut Window, cx: &mut Context<Self>) {
+        if self.builds.analysis.result.is_some() {
+            self.open_at(hit.path, Some((hit.range, hit.text)), w, cx);
+        }
+    }
+}
+
+impl Inspection {
+    pub(super) fn render(&self, b: &Builds, cx: &Context<Studio>) -> impl IntoElement + use<> {
+        let mut list = div()
+            .id("k2-results")
+            .size_full()
+            .overflow_y_scroll()
+            .px_3();
+        let Some(result) = &self.result else {
+            if self.flag.is_some() {
+                return list.child(
+                    div()
+                        .py_2()
+                        .text_color(rgb(DIM))
+                        .child("Resolving types and declarations in the local Kotlin compiler…"),
+                );
+            }
+            list = list.child(
+                div()
+                    .py_2()
+                    .child("Inspect a Kotlin expression with ⌘⌥K. Unsaved changes are included."),
+            );
+            if let Some(v) = b.active_variant() {
+                list = list.child(
+                    div()
+                        .text_color(rgb(DIM))
+                        .child(format!("Active compilation   {}  /  {}", v.module, v.name)),
+                );
+            } else {
+                list = list.child(div().text_color(rgb(DIM)).child(
+                    "Sync Gradle first for Android dependencies and variant-specific sources.",
+                ));
+            }
+            return list;
+        };
+        let mut row = div()
+            .flex()
+            .gap_3()
+            .items_center()
+            .min_h(px(36.))
+            .border_b_1()
+            .border_color(rgb(EDGE))
+            .child(div().text_color(rgb(DIM)).child("Inferred type"))
+            .child(
+                div()
+                    .font_family(panels::MONO)
+                    .flex_1()
+                    .truncate()
+                    .text_color(rgb(BLUE))
+                    .child(
+                        result
+                            .inferred
+                            .clone()
+                            .unwrap_or_else(|| "No resolved expression at the caret".into()),
+                    ),
+            );
+        if let Some(hit) = result.definition.clone() {
+            row = row.child(
+                action("Go to declaration")
+                    .bg(rgb(0x324561))
+                    .on_click(cx.listener(move |s, _, w, cx| s.compiler_jump(hit.clone(), w, cx))),
+            );
+        }
+        list = list.child(row);
+        if let Some(hit) = &result.definition {
+            list = list.child(div().py_1().text_color(rgb(DIM)).truncate().child(format!(
+                "{}:{}    ·    {}",
+                hit.path.display(),
+                hit.line,
+                hit.preview
+            )));
+        }
+        if result.diagnostics.is_empty() {
+            list = list.child(
+                div()
+                    .py_2()
+                    .text_color(rgb(SUCCESS))
+                    .child("No compiler diagnostics"),
+            );
+        }
+        for (i, (d, location)) in result.diagnostics.iter().zip(&result.locations).enumerate() {
+            let (label, color) = if d.severity == Severity::Error {
+                ("Error", FAILURE)
+            } else {
+                ("Warning", 0xffd08a)
+            };
+            list = list.child(
+                div()
+                    .id(("k2-problem", i))
+                    .py_1()
+                    .child(
+                        div()
+                            .flex()
+                            .gap_3()
+                            .child(div().text_color(rgb(color)).child(label))
+                            .child(div().flex_1().min_w_0().child(d.message.clone())),
+                    )
+                    .child(div().text_color(rgb(BLUE)).child(format!(
+                        "{}:{}:{}",
+                        d.path.display(),
+                        d.line,
+                        d.column
+                    )))
+                    .when_some(location.clone(), |row, hit| {
+                        row.cursor_pointer().hover(|h| h.bg(rgb(PANEL))).on_click(
+                            cx.listener(move |s, _, w, cx| s.compiler_jump(hit.clone(), w, cx)),
+                        )
+                    }),
+            );
+        }
+        if result.truncated {
+            list = list.child("Showing the first 256 diagnostics");
+        }
+        list
+    }
+}
+
+#[cfg(all(test, feature = "ui-test"))]
+mod tests {
+    use super::{AppContext, Context, Project, Studio, TestAppContext, base, px, size};
+    use gpui_kit::test::TestWindowExt;
+
+    #[gpui_kit::test]
+    fn live_k2_diagnostics_disappear_when_a_dependency_changes(cx: &mut TestAppContext) {
+        if std::env::var_os("STRAND_K2_TEST").is_none() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("Main.kt"), "val n: Int = label()\n").unwrap();
+        std::fs::write(dir.path().join("Other.kt"), "fun label() = 1\n").unwrap();
+        let p = Project::open(dir.path()).unwrap();
+        cx.update(gpui_kit::init);
+        let mut view = None;
+        let h = cx.open_window(
+            size(px(1180.), px(760.)),
+            |w, cx: &mut Context<base::Root>| {
+                let v = cx.new(|cx| Studio::new(p, w, cx));
+                view = Some(v.clone());
+                base::Root::new(v, w, cx)
+            },
+        );
+        let v = view.unwrap();
+        for path in ["Main.kt", "Other.kt"] {
+            cx.update_window(h.into(), |_, w, cx| {
+                v.update(cx, |s, cx| s.open(path.into(), w, cx))
+            })
+            .unwrap();
+            cx.run_until_parked();
+        }
+        cx.update_window(h.into(), |_, w, cx| {
+            let other = v.read(cx).tabs[1].state.clone();
+            other.update(cx, |e, cx| e.set_selected_range(14..15, cx));
+            w.input("\"abc\"", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| {
+            v.update(cx, |s, cx| {
+                s.select(0, w, cx);
+                s.tabs[0]
+                    .state
+                    .update(cx, |e, cx| e.set_selected_range(15..15, cx));
+                s.check_kotlin(w, cx);
+            })
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, w, cx| {
+            let s = v.read(cx);
+            let r = s.builds.analysis.result.as_ref().expect("K2 response");
+            assert_eq!(
+                r.definition.as_ref().unwrap().path.to_str(),
+                Some("Other.kt")
+            );
+            assert!(r.inferred.as_ref().unwrap().contains("String"));
+            assert_eq!(s.tabs[0].state.read(cx).diagnostics().unwrap().len(), 1);
+            v.update(cx, |s, cx| s.select(1, w, cx));
+            w.input(" ", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(h.into(), |_, _, cx| {
+            let s = v.read(cx);
+            assert!(s.builds.analysis.result.is_none());
+            assert_eq!(s.tabs[0].state.read(cx).diagnostics().unwrap().len(), 0);
+        })
+        .unwrap();
+    }
+}

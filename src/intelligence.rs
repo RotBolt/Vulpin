@@ -36,6 +36,17 @@ impl Studio {
             return;
         };
         let path = tab.buffer.path().to_owned();
+        #[cfg(unix)]
+        if path.extension().is_some_and(|e| e == "kt")
+            && self
+                .builds
+                .active_variant()
+                .is_some_and(|v| v.roots.is_empty())
+        {
+            self.status = "No sources in this variant · choose another compilation".into();
+            cx.notify();
+            return;
+        }
         let revision = tab.buffer.revision();
         let source = tab.state.read(cx).text().clone();
         let offset = tab.state.read(cx).cursor();
@@ -62,10 +73,19 @@ impl Studio {
             }),
         });
         let project = self.project.clone();
+        #[cfg(unix)]
+        let roots = self
+            .builds
+            .active_variant()
+            .filter(|_| path.extension().is_some_and(|e| e == "kt"))
+            .map(|v| v.roots.clone())
+            .unwrap_or_default();
+        #[cfg(not(unix))]
+        let roots = Vec::new();
         let start = Instant::now();
-        let task = cx
-            .background_executor()
-            .spawn(async move { project.kotlin_query(&path, offset, &live, query, &cancel) });
+        let task = cx.background_executor().spawn(async move {
+            project.kotlin_query_in(&path, offset, &live, query, &cancel, &roots)
+        });
         cx.spawn_in(w, async move |me, cx| {
             let result = task.await;
             let _ = me.update_in(cx, |s, w, cx| {
@@ -170,6 +190,10 @@ impl Studio {
             })
         });
         self.select(self.active, w, cx);
+        #[cfg(unix)]
+        if applied.is_ok() {
+            self.invalidate_analysis(cx);
+        }
         if let Err(error) = applied {
             self.status = error.to_string();
         }
