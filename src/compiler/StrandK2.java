@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 import org.jetbrains.kotlin.KtSourceElement;
+import org.jetbrains.kotlin.KtRealSourceElementKind;
 import org.jetbrains.kotlin.cli.common.arguments.K2JVMCompilerArguments;
 import org.jetbrains.kotlin.cli.common.fir.FirDiagnosticsCompilerResultsReporter;
 import org.jetbrains.kotlin.cli.common.messages.*;
@@ -119,24 +120,108 @@ class StrandK2 extends FirVisitor<Void,Void> implements MessageCollector {
         file.accept(new FirVisitor<Void,Void>() {
             public Void visitElement(FirElement element, Void unused) {
                 if (element == target) {
-                    var src = target.getSource();
-                    var tree = src.getTreeStructure();
-                    var children = new Ref<LighterASTNode[]>();
-                    int count = tree.getChildren(src.getLighterASTNode(), children);
-                    for (int i = 0; i < count; i++) {
-                        var child = children.get()[i];
-                        if (child.getTokenType() == KtTokens.IDENTIFIER) {
-                            System.out.println("def\t" + index + "\t" + child.getStartOffset() + "\t" + child.getEndOffset());
-                            break;
-                        }
-                    }
-                    tree.disposeChildren(children.get(), count);
+                    var name = identifier(target.getSource());
+                    if (name != null) location("def", index, name[0], name[1]);
                     target = null;
                 }
                 if (target != null) element.acceptChildren(this, null);
                 return null;
             }
         }, null);
+    }
+
+    private static boolean real(KtSourceElement source) {
+        return source != null && source.getKind() == KtRealSourceElementKind.INSTANCE;
+    }
+
+    private static int[] identifier(KtSourceElement src) {
+        if (!real(src)) return null;
+        var tree = src.getTreeStructure();
+        var children = new Ref<LighterASTNode[]>();
+        int count = tree.getChildren(src.getLighterASTNode(), children);
+        try {
+            for (int i = 0; i < count; i++) {
+                var child = children.get()[i];
+                if (child.getTokenType() == KtTokens.IDENTIFIER)
+                    return new int[]{child.getStartOffset(), child.getEndOffset()};
+            }
+            return null;
+        } finally {
+            tree.disposeChildren(children.get(), count);
+        }
+    }
+
+    private static void location(String kind, int index, int start, int end) {
+        System.out.println(kind + "\t" + index + "\t" + start + "\t" + end);
+    }
+
+    private static boolean covers(KtSourceElement src, int offset) {
+        return real(src) && src.getStartOffset() <= offset && offset <= src.getEndOffset();
+    }
+
+    private FirDeclaration referenceTarget(FirFile file) {
+        var selected = new Ref<FirDeclaration>();
+        file.accept(new FirVisitor<Void,Void>() {
+            public Void visitElement(FirElement e, Void unused) {
+                if (e instanceof FirResolvedNamedReference ref && covers(ref.getSource(), caret)) {
+                    selected.set(ref.getResolvedSymbol().getFir());
+                } else if ((e instanceof FirNamedFunction || e instanceof FirProperty || e instanceof FirValueParameter)
+                        && e instanceof FirDeclaration decl && covers(decl.getSource(), caret)) {
+                    var span = identifier(decl.getSource());
+                    if (span != null && span[0] <= caret && caret <= span[1]) selected.set(decl);
+                }
+                e.acceptChildren(this, null);
+                return null;
+            }
+        }, null);
+        return selected.get();
+    }
+
+    private static boolean canRename(FirDeclaration decl) {
+        if (!(decl instanceof FirNamedFunction fn)) return false;
+        var status = fn.getStatus();
+        boolean filePrivate = fn.getSymbol().getCallableId().getClassId() == null
+            && status.getVisibility().getName().equals("private");
+        return (fn.isLocal() || filePrivate) && fn.getReceiverParameter() == null
+            && fn.getAnnotations().isEmpty() && !status.isOperator() && !status.isExternal()
+            && !status.isExpect() && !status.isActual();
+    }
+
+    private void references(String active) {
+        FirDeclaration selected = null;
+        for (var module : modules)
+            for (var file : module.getFir())
+                if (active.equals(file.getSourceFile().getPath())) selected = referenceTarget(file);
+        if (!(selected instanceof FirCallableDeclaration callable)) return;
+        var hits = new HashSet<String>();
+        var symbol = callable.getSymbol();
+        System.out.println("symbol\t" + field(symbol.getName().asString()));
+        boolean rename = canRename(callable) && !errors;
+        for (var module : modules) {
+            for (var file : module.getFir()) {
+                int index = sources.get(file.getSourceFile().getPath());
+                file.accept(new FirVisitor<Void,Void>() {
+                    public Void visitElement(FirElement e, Void unused) {
+                        if (hits.size() > 256) return null;
+                        if (e == callable) {
+                            var name = identifier(callable.getSource());
+                            if (name != null) location("def", index, name[0], name[1]);
+                        }
+                        if (e instanceof FirResolvedNamedReference ref && ref.getResolvedSymbol() == symbol
+                                && real(ref.getSource())) {
+                            var src = ref.getSource();
+                            int start = src.getStartOffset(), end = src.getEndOffset();
+                            if (hits.add(index + ":" + start + ":" + end) && hits.size() <= 256)
+                                location("use", index, start, end);
+                        }
+                        e.acceptChildren(this, null);
+                        return null;
+                    }
+                }, null);
+            }
+        }
+        if (hits.size() > 256) System.out.println("usage-limit");
+        if (rename && hits.size() <= 256) System.out.println("renameable");
     }
 
     private void load() throws Exception {
@@ -213,6 +298,12 @@ class StrandK2 extends FirVisitor<Void,Void> implements MessageCollector {
         if (Integer.parseInt(request[0]) > 0) load();
         String active = files.get(Integer.parseInt(request[1]));
         caret = Integer.parseInt(request[2]);
+        if (request[3].equals("references")) {
+            references(active);
+            System.out.println("done");
+            System.out.flush();
+            return;
+        }
         complete = request[3].equals("complete");
         smallest = Integer.MAX_VALUE;
         receiverStart = Integer.MAX_VALUE;

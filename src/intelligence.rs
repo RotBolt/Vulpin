@@ -10,6 +10,10 @@ use std::{
 };
 use strand::{buffer::Revision, kotlin::Results};
 
+#[cfg(unix)]
+#[path = "kotlin_rename.rs"]
+mod rename;
+
 pub(super) struct Lookup {
     query: Query,
     cancel: Arc<AtomicBool>,
@@ -18,6 +22,14 @@ pub(super) struct Lookup {
     results: Option<Results>,
     semantic: bool,
     dependencies: Vec<(Revision, Rope)>,
+    #[cfg(unix)]
+    rename: Option<rename::Review>,
+}
+
+enum Output {
+    Hits(Results, bool),
+    #[cfg(unix)]
+    Rename(strand::compiler::ReferenceReport),
 }
 
 impl Drop for Lookup {
@@ -28,6 +40,16 @@ impl Drop for Lookup {
 
 impl Studio {
     pub(crate) fn kotlin(&mut self, query: Query, w: &mut Window, cx: &mut Context<Self>) {
+        self.start_kotlin_lookup(query, false, w, cx);
+    }
+
+    fn start_kotlin_lookup(
+        &mut self,
+        query: Query,
+        #[cfg_attr(not(unix), allow(unused_variables))] rename: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(tab) = self
             .tabs
             .get(self.active)
@@ -38,6 +60,12 @@ impl Studio {
             return;
         };
         let path = tab.buffer.path().to_owned();
+        #[cfg(unix)]
+        if rename && path.extension().is_none_or(|ext| ext != "kt") {
+            self.status = "Open a Kotlin source file to rename a function".into();
+            cx.notify();
+            return;
+        }
         #[cfg(unix)]
         if path.extension().is_some_and(|e| e == "kt")
             && self
@@ -60,6 +88,8 @@ impl Studio {
         #[cfg(unix)]
         let (session, scope) = self.kotlin_session();
         #[cfg(unix)]
+        let synced = self.builds.active_variant().is_some();
+        #[cfg(unix)]
         let compiler_definition = query == Query::Definition
             && path.extension().is_some_and(|e| e == "kt")
             && self.builds.active_variant().is_some();
@@ -74,6 +104,13 @@ impl Studio {
             .collect();
         self.select(self.active, w, cx);
         let state = cx.new(|cx| CommandState::new(w, cx));
+        #[cfg(unix)]
+        let review = rename.then(|| rename::Review::new(w, cx));
+        #[cfg(unix)]
+        if review.is_none() {
+            state.update(cx, |p, cx| p.focus(w, cx));
+        }
+        #[cfg(not(unix))]
         state.update(cx, |p, cx| p.focus(w, cx));
         let id = state.entity_id();
         let cancel = Arc::new(AtomicBool::new(false));
@@ -88,6 +125,8 @@ impl Studio {
                 results: None,
                 semantic: false,
                 dependencies,
+                #[cfg(unix)]
+                rename: review,
             }),
         });
         let project = self.project.clone();
@@ -103,6 +142,28 @@ impl Studio {
         let start = Instant::now();
         let task = cx.background_executor().spawn(async move {
             #[cfg(unix)]
+            if query == Query::Usages && path.extension().is_some_and(|e| e == "kt") {
+                let references = (|| {
+                    if !synced && project.discover_gradle()?.is_some() {
+                        return Err(io::Error::other(
+                            "Sync Gradle before running Kotlin refactoring",
+                        ));
+                    }
+                    session
+                        .lock()
+                        .map_err(|_| io::Error::other("Kotlin worker unavailable"))?
+                        .references(&project, &path, offset, &live, &scope, &cancel)
+                })();
+                if rename {
+                    return references.map(Output::Rename);
+                }
+                if let Ok(report) = references
+                    && !report.subject.is_empty()
+                {
+                    return Ok(Output::Hits(report.into_results(), true));
+                }
+            }
+            #[cfg(unix)]
             if query == Query::Completion && path.extension().is_some_and(|e| e == "kt") {
                 let result = session.lock().ok().and_then(|mut session| {
                     session
@@ -111,7 +172,7 @@ impl Studio {
                         .flatten()
                 });
                 if let Some(result) = result {
-                    return Ok((result, true));
+                    return Ok(Output::Hits(result, true));
                 }
             }
             #[cfg(unix)]
@@ -123,7 +184,7 @@ impl Studio {
                         .and_then(|analysis| analysis.definition)
                 });
                 if let Some(hit) = definition {
-                    return Ok((
+                    return Ok(Output::Hits(
                         Results {
                             subject: hit.text.clone(),
                             hits: vec![hit],
@@ -135,7 +196,7 @@ impl Studio {
             }
             project
                 .kotlin_query_in(&path, offset, &live, query, &cancel, &roots)
-                .map(|r| (r, false))
+                .map(|r| Output::Hits(r, false))
         });
         cx.spawn_in(w, async move |me, cx| {
             let result = task.await;
@@ -149,8 +210,30 @@ impl Studio {
                     return;
                 };
                 let (results, semantic) = match result {
-                    Ok(r) => r,
+                    Ok(Output::Hits(results, semantic)) => (results, semantic),
+                    #[cfg(unix)]
+                    Ok(Output::Rename(report)) => {
+                        let Some(tab) = s.tabs.get(s.active) else {
+                            return;
+                        };
+                        if !lookup.current(tab, cx) || !lookup.dependencies_current(&s.tabs, cx) {
+                            s.select(s.active, w, cx);
+                            s.status = "Kotlin source changed · request rename again".into();
+                            return;
+                        }
+                        if let Some(review) = &mut lookup.rename {
+                            review.load(report, tab.buffer.path(), w, cx);
+                        }
+                        cx.notify();
+                        return;
+                    }
                     Err(error) => {
+                        #[cfg(unix)]
+                        if let Some(review) = &mut lookup.rename {
+                            review.message = error.to_string();
+                            cx.notify();
+                            return;
+                        }
                         s.select(s.active, w, cx);
                         s.status = error.to_string();
                         return;
@@ -274,6 +357,10 @@ impl Lookup {
 
     pub(super) fn render(&self, state: &Entity<CommandState>, cx: &Context<Studio>) -> Div {
         let id = state.entity_id();
+        #[cfg(unix)]
+        if let Some(rename) = &self.rename {
+            return rename.render(id, cx);
+        }
         let confirm = cx.listener(move |s, index: &IndexPath, w, cx| {
             if s.palette
                 .as_ref()
@@ -284,7 +371,9 @@ impl Lookup {
         });
         let title = match self.query {
             Query::Definition => "Definitions",
-            Query::Usages => "Usages",
+            Query::Usages if self.semantic => "K2 usages",
+            Query::Usages if self.results.is_some() => "Text matches",
+            Query::Usages => "Find Usages",
             Query::Completion if self.semantic => "K2 member completion",
             Query::Completion => "Complete identifier",
             Query::Symbols => "Project symbols",

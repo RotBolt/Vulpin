@@ -1,6 +1,8 @@
 //! One-shot, read-only JVM frontend analysis of private editor snapshots.
 //! The Kotlin distribution stays outside Strand. No project code is executed.
+mod refactor;
 mod worker;
+pub use refactor::{ReferenceReport, RenamePlan};
 
 use crate::{
     Project,
@@ -51,6 +53,14 @@ pub struct Analysis {
     pub reused_model: bool,
     pub changed_sources: usize,
     members: Vec<Member>,
+    references: ReferenceReport,
+}
+
+#[derive(Clone, Copy)]
+enum Request<'a> {
+    Inspect,
+    Complete(&'a str),
+    References,
 }
 
 struct Snapshot {
@@ -200,7 +210,15 @@ impl Session {
         cancel: &AtomicBool,
     ) -> io::Result<Analysis> {
         let snapshots = project.kotlin_snapshots(active, live, scope, cancel)?;
-        self.query(project, snapshots, active, offset, None, scope, cancel)
+        self.query(
+            project,
+            snapshots,
+            active,
+            offset,
+            Request::Inspect,
+            scope,
+            cancel,
+        )
     }
 
     /// Complete public instance members using the FIR scope of the resolved receiver.
@@ -235,7 +253,7 @@ impl Session {
             snapshots,
             active,
             receiver,
-            Some(prefix),
+            Request::Complete(prefix),
             scope,
             cancel,
         )?;
@@ -275,7 +293,7 @@ impl Session {
         snapshots: Vec<Snapshot>,
         active: &Path,
         offset: usize,
-        prefix: Option<&str>,
+        request: Request<'_>,
         scope: &Scope,
         cancel: &AtomicBool,
     ) -> io::Result<Analysis> {
@@ -303,7 +321,7 @@ impl Session {
             .worker
             .as_mut()
             .unwrap()
-            .query(snapshots, active, caret, prefix, cancel);
+            .query(snapshots, active, caret, request, cancel);
         if result.is_err() {
             self.worker = None;
         }
@@ -377,6 +395,7 @@ fn parse(output: &str, snapshots: &[Snapshot]) -> io::Result<Analysis> {
         sources: snapshots.len(),
         ..Default::default()
     };
+    let mut references = Vec::new();
     let number = |n: &str| {
         n.parse::<usize>()
             .map_err(|_| err("Invalid Kotlin compiler location"))
@@ -404,6 +423,12 @@ fn parse(output: &str, snapshots: &[Snapshot]) -> io::Result<Analysis> {
             ["def", file, start, end] => {
                 result.definition = declaration(snapshot(file)?, number(start)?, number(end)?)
             }
+            ["symbol", name] => result.references.subject = name.to_string(),
+            ["use", file, start, end] => {
+                references.push((number(file)?, number(start)?, number(end)?))
+            }
+            ["usage-limit"] => result.references.truncated = true,
+            ["renameable"] => result.references.renameable = true,
             ["member", name, kind, value_type] => result.members.push(Member {
                 name: name.to_string(),
                 kind: kind.to_string(),
@@ -411,6 +436,10 @@ fn parse(output: &str, snapshots: &[Snapshot]) -> io::Result<Analysis> {
             }),
             ["truncated"] => result.truncated = true,
             ["done"] => {
+                if !result.references.subject.is_empty() {
+                    result.references.definition = result.definition.take();
+                    result.references.collect(references, snapshots)?;
+                }
                 result.locations = result
                     .diagnostics
                     .iter()

@@ -129,7 +129,7 @@ impl Worker {
         snapshots: Vec<Snapshot>,
         active: usize,
         caret: usize,
-        prefix: Option<&str>,
+        request: Request<'_>,
         cancel: &AtomicBool,
     ) -> io::Result<Analysis> {
         let root = self.dir.path().canonicalize()?;
@@ -176,12 +176,11 @@ impl Worker {
             fs::write(root.join("common"), common)?;
         }
         check(cancel)?;
-        let mode = if prefix.is_some() {
-            "complete"
-        } else {
-            "inspect"
+        let (mode, prefix) = match request {
+            Request::Inspect => ("inspect", ""),
+            Request::Complete(prefix) => ("complete", prefix),
+            Request::References => ("references", ""),
         };
-        let prefix = prefix.unwrap_or_default();
         writeln!(self.stdin, "{changed}\t{active}\t{caret}\t{mode}\t{prefix}")?;
         let output = self.response(cancel)?;
         let mut result = parse(&output, &snapshots)?;

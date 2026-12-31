@@ -657,6 +657,9 @@ impl Studio {
             self.terminal(w, cx)
         } else if k.key == "f7" && m.alt {
             self.kotlin(strand::kotlin::Query::Usages, w, cx)
+        } else if cfg!(unix) && k.key == "f6" && m.shift {
+            #[cfg(unix)]
+            self.rename_kotlin(w, cx);
         } else if k.key == "tab" && m.control && !self.tabs.is_empty() {
             self.last_tab(w, cx)
         } else if command {

@@ -99,6 +99,13 @@ impl Studio {
                 add("Kotlin", "Find Usages", "Option F7", |s, w, cx| {
                     s.kotlin(Query::Usages, w, cx)
                 });
+                #[cfg(unix)]
+                add(
+                    "Kotlin",
+                    "Rename Kotlin Function",
+                    "Shift F6",
+                    Self::rename_kotlin,
+                );
                 add("Kotlin", "Project Symbols", "Cmd Option O", |s, w, cx| {
                     s.kotlin(Query::Symbols, w, cx)
                 });

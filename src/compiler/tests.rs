@@ -20,6 +20,14 @@ fn remaps_compiler_positions_and_rejects_partial_results() {
     assert_eq!(result.diagnostics[0].severity, Severity::Warning);
     assert!(parse("error\t1\t1\t1\tBad\ndone", &files).is_err());
     assert!(parse("type\tString\n", &files).is_err());
+    let result = parse(
+        "symbol\ttest\nuse\t0\t10\t14\nuse\t0\t10\t14\ndone\n",
+        &files,
+    )
+    .unwrap();
+    assert_eq!(result.references.hits.len(), 1);
+    assert_eq!(result.references.hits[0].text, "test");
+    assert_eq!(result.references.hits[0].line, 2);
 }
 
 #[test]
@@ -173,4 +181,101 @@ fn changing_source_set_roles_invalidates_the_warm_model() {
     assert_eq!(synced.changed_sources, 1);
     assert!(synced.diagnostics.is_empty(), "{synced:?}");
     assert_eq!(synced.inferred.as_deref(), Some("platform: String"));
+}
+
+#[test]
+fn references_and_rename_follow_k2_symbol_identity() {
+    if env::var_os("STRAND_K2_TEST").is_none() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = Path::new("Main.kt");
+    let source = r#"package trails
+private fun label(n: Int) = n.toString()
+private fun label(n: String) = n
+fun show() {
+    fun line(s: String) = println(s)
+    line(label(3))
+    line(label("ridge"))
+    val callback: (String) -> Unit = ::line
+    callback("line")
+}
+fun distance() = 3
+fun showDistance() = distance()
+"#;
+    fs::write(dir.path().join(path), source).unwrap();
+    fs::write(
+        dir.path().join("Other.kt"),
+        "package other\nimport trails.distance as trailDistance\nfun label(n: Int) = n\nfun call() = label(trailDistance())\n",
+    )
+    .unwrap();
+    let project = Project::open(dir.path()).unwrap();
+    let mut session = Session::default();
+    let cancel = AtomicBool::new(false);
+    let scope = Scope::default();
+    let report = session
+        .references::<String>(
+            &project,
+            path,
+            source.find("label(3)").unwrap() + 2,
+            &[],
+            &scope,
+            &cancel,
+        )
+        .unwrap();
+    assert_eq!(report.hits.len(), 1, "{report:?}");
+    assert_eq!(report.definition.as_ref().unwrap().line, 2);
+    let exported = session
+        .references::<String>(
+            &project,
+            path,
+            source.find("fun distance").unwrap() + 6,
+            &[],
+            &scope,
+            &cancel,
+        )
+        .unwrap();
+    assert_eq!(exported.hits.len(), 2, "{exported:?}");
+    assert!(
+        exported
+            .hits
+            .iter()
+            .any(|hit| hit.path == Path::new("Other.kt") && hit.text == "trailDistance")
+    );
+    assert!(!exported.can_rename(path));
+    let report = session
+        .references::<String>(
+            &project,
+            path,
+            source.find("line(s:").unwrap() + 2,
+            &[],
+            &scope,
+            &cancel,
+        )
+        .unwrap();
+    assert_eq!(report.hits.len(), 3, "{report:?}");
+    assert!(report.can_rename(path));
+    assert!(
+        report
+            .rename(path, &format!("{source}// return@line"), "showLine")
+            .is_err()
+    );
+    assert!(report.rename(path, source, "callback").is_err());
+    let plan = report.rename(path, source, "showLine").unwrap();
+    let (range, replacement) = plan.edit();
+    let mut changed = source.to_owned();
+    changed.replace_range(range, replacement);
+    assert!(changed.contains("::showLine"));
+    assert!(changed.contains("callback(\"line\")"));
+    session
+        .verify_rename::<String>(&project, &plan, &[], &scope, &cancel)
+        .unwrap();
+
+    let plan = report.rename(path, source, "when").unwrap();
+    assert!(
+        session
+            .verify_rename::<String>(&project, &plan, &[], &scope, &cancel)
+            .is_err()
+    );
+    assert_eq!(fs::read_to_string(dir.path().join(path)).unwrap(), source);
 }
