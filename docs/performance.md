@@ -1,5 +1,19 @@
 # Performance evidence
 
+## Kotlin usages and rename · 2026-12-31
+
+On macOS arm64 with JDK 21 and Kotlin 2.3.20, sync demoDebug in a disposable Trails copy and attach `swift scripts/desktop-bench.swift --attach PID 130` to the signed app. Open `MainActivity.kt`, inspect a `line()` call with Cmd+Option+K, run Option+F7, then review and apply the rename to `addTrailLine`. The [samples](measurements/trails-kotlin-refactor.csv) record whole-tree RSS. Shared pages can count more than once, and brief peaks can fall between samples.
+
+| Phase | Median process-tree RSS | Samples |
+| --- | ---: | ---: |
+| Synced editor before K2 | 118.3 MiB | 11 |
+| Warm usages results | 428.6 MiB | 8 |
+| Rename review | 428.8 MiB | 11 |
+| After applying and undoing rename, K2 resident | 434.2 MiB | 50 |
+| After compiler idle exit | 122.7 MiB | 29 |
+
+The highest observed total was 435.4 MiB. At most two processes were present, the editor and one K2 JVM. The worker disappeared around 60 seconds after the last query. With the model warm, the lookup logged 13.6 ms and validation logged 289 ms. These are one-window observations for five source files, without Gradle sync or an emulator in the measurement window.
+
 ## Compose Kotlin inspection · 2026-12-31
 
 In the signed app on macOS arm64 with JDK 21 and Kotlin 2.3.20, open `TrailCard.kt` from a disposable copy of [the Compose sample](../examples/compose-preview/README.md). Use **Sync & inspect** on `previewContent`, then inspect the `TrailCard()` call without editing the file. The Kotlin panel reported [2.31 s for the initial two-source analysis](screenshots/compose-nav-preview-content.jpg) and [0.01 s with the resolved model reused](screenshots/compose-nav-call.jpg). These are single observations from the panel timer, excluding Gradle sync.

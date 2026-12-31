@@ -2,6 +2,13 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2026-12-31 · Compiler-backed Kotlin usages and reviewed rename
+
+- Started at `8cabd8e`. **Option+F7** searches for resolved references to a Kotlin callable in the active compilation. **Shift+F6** reviews a local or file-private function rename and checks the proposed bindings with K2 before making an undoable buffer edit. The same JVM serves both features. References are found on demand with no persistent index.
+- Used Computer Use in a signed app on a disposable Trails checkout with demoDebug synced. Opened a result from [the six K2 usages](screenshots/trails-k2-usages.jpg), reviewed [the rename to `addTrailLine`](screenshots/trails-k2-rename-review.jpg), and applied [the declaration and six calls](screenshots/trails-k2-rename-applied.jpg). One Cmd+Z restored the original text. The fixture's source file still matched the checked-in bytes.
+- Passed formatting, locked all-target Clippy with warnings denied, 88 library and 24 desktop tests including optional Compose, K2 and Android/KMP integrations, and strict macOS signing verification. The K2 regression covers overloads, cross-file aliased calls, callable references, forbidden names and unchanged string text.
+- [Process-tree sampling](performance.md#kotlin-usages-and-rename--2026-12-31) showed one compiler child and about 6 MiB higher RSS after validation than during the warm usage query. Public API rename, type references and searching multiple compilations remain open.
+
 ## 2026-12-31 · Compose Kotlin inspection and definition navigation
 
 - Started at `e9a7544`. Reproduced four JVM target mismatch diagnostics in `TrailCard.kt` with a resolved Compose classpath. The inspection worker defaulted to 1.8 and the preview worker compiled for 17. The sample now explicitly compiles for JVM 17, and sync passes the selected Kotlin task's JVM target to K2. Changing that target rebuilds the analysis worker.

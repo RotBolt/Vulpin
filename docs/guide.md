@@ -40,7 +40,8 @@ On macOS Vulpin stores the choice in `~/Library/Application Support/Vulpin/prefe
 | Cmd+Shift+O or Cmd+P | Find a file by name, path or letters in order |
 | Cmd+Shift+P | Search and run a command |
 | Cmd+, | Open Preferences |
-| Cmd+B / Option+F7 | Go to a Kotlin definition / find usages |
+| Cmd+B / Option+F7 | Go to a Kotlin definition / find usages in the active compilation |
+| Shift+F6 | Review a Kotlin function rename |
 | Cmd+Option+O / Cmd+J | Filter Kotlin project symbols / complete an identifier |
 | Cmd+Option+K | Inspect a Kotlin expression with the installed K2 compiler |
 | Cmd+0 | Toggle Build |
@@ -63,7 +64,9 @@ Drag the right edge of Project or Git, or the top of Terminal. Double-click a di
 
 ### Kotlin and Gradle
 
-Place the cursor on a name in a Kotlin file or script. **Go to Definition** (Cmd+B) uses K2 in synced Gradle compilations and falls back to a source lookup when K2 cannot find a source declaration. It jumps to a unique result and lists ambiguous matches. **Find Usages** [lists references](screenshots/kotlin-usages.jpg). **Project Symbols** and **Complete Identifier** filter as you type. Return opens a location or [inserts a completion](screenshots/member-candidate.jpg). Undo works normally. **Syntax Diagnostics** in Commands checks the active buffer and marks [parser errors](screenshots/kotlin-syntax.jpg). These commands include unsaved edits. Cmd+J uses the installed K2 compiler for public members after a dot in Kotlin source. Sync Gradle to include dependency classes. The source-based commands also cover Kotlin scripts and unqualified identifiers. In Build → Kotlin, enable **Live on** to refresh diagnostics after a pause in editing.
+Place the cursor on a name in a Kotlin file or script. **Go to Definition** (Cmd+B) uses K2 in synced Gradle compilations and falls back to a source lookup when K2 cannot find a source declaration. It jumps to a unique result and lists ambiguous matches. **Find Usages** (Option+F7) lists resolved references to the selected callable, including calls and callable references, in the active compilation. If K2 cannot resolve the symbol, the list is labeled **Text matches**. **Project Symbols** and **Complete Identifier** filter as you type. Return opens a location or [inserts a completion](screenshots/member-candidate.jpg). Undo works normally. **Syntax Diagnostics** in Commands checks the active buffer and marks [parser errors](screenshots/kotlin-syntax.jpg). These commands include unsaved edits. Cmd+J uses the installed K2 compiler for public members after a dot in Kotlin source. Sync Gradle to include dependency classes. The source-based commands also cover Kotlin scripts and unqualified identifiers. In Build → Kotlin, enable **Live on** to refresh diagnostics after a pause in editing.
+
+**Rename Kotlin Function** (Shift+F6) reviews a local or file-private function in its own source file. Enter the new name and review the declaration and reference lines, then choose **Apply rename**. K2 checks the proposed name and bindings before the editor changes the buffer. Save when ready, or use Cmd+Z to undo the entire rename. Sync Gradle first in Gradle projects. Rename requires an error-free compilation and leaves comments and strings alone. Public APIs, type names, compiler-plugin references and cross-compilation rename are outside this workflow.
 
 Open the folder containing Gradle settings. Choose **Build** to inspect [modules, targets, variants and source sets](screenshots/gradle-discovery.jpg). **Rescan** reads saved settings and build scripts without executing project code. Suggestions come from literal declarations and directories. Dynamic builds may need an explicit task. Select a suggestion or enter one task such as `:app:assembleDebug` or `:shared:jvmTest`. Save edits and choose **Run task**. Use the root `tasks` suggestion for Gradle's own listing.
 

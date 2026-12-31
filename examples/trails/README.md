@@ -17,6 +17,8 @@ target/release/vulpin "$sample" app/src/main/kotlin/org/example/trails/MainActiv
 3. Select an app variant again. In **Devices**, start a disposable AVD or choose an online emulator. **Build & run** installs or updates `org.example.trails.demo`. Expect two walks. Under **Variants**, choose **Select & sync** for fullDebug. Repeat inspection and deployment. Expect `org.example.trails.full` and four walks. Stop a Vulpin-launched device from its original window.
 4. In **Tasks**, run `:shared:jvmTest` and `:shared:testAndroidHostTest`. Inspect their reports under `shared/build/test-results/`. To exercise cancellation, run the root task `trailReport` and cancel after the first message. It normally waits 60 seconds.
 
+To try semantic refactoring on the synced Android sample, place the caret on the local `line` function in MainActivity.kt. **Option+F7** lists its six calls. Press **Shift+F6**, enter `addTrailLine`, and review the seven edits before applying. Use **Cmd+Z** to undo the rename in one step.
+
 To repeat the compiler and sync integration checks with a trusted disposable copy, run the following in the same shell. This does not start a device.
 
 ```sh
