@@ -1,5 +1,54 @@
 # Performance evidence
 
+## Vulpin and Android Studio · 2026-12-31
+
+M1 Max, 32 GiB RAM, macOS 26.5.1 arm64. Vulpin 0.1.0 release from `9d83864` plus the local branding changes. Android Studio build `AI-262.10968.63.2622.17032966`, copied from the installed distribution into an isolated, ad-hoc signed benchmark bundle. Its application identifier and display name differ so Computer Use can target it without touching the existing Studio session. Bundled tools and VM options were preserved.
+
+Both apps opened the same disposable Trails checkout and MainActivity.kt. The sample used the Gradle 9.9.2 wrapper. Android Studio completed sync in 24.151 s and finished indexing before sampling. Vulpin had no K2, build, preview or terminal worker active. No emulator ran for this comparison. This compares idle editing states, not equivalent language-service coverage.
+
+### Memory
+
+`scripts/memory-sample.py` collected 15 process snapshots, one second apart, using `ps`. RSS is resident memory. The tree includes descendants of the selected PID. Shared pages can be counted twice. Preexisting shared Gradle daemons, ADB and launchd-owned XPC helpers are outside that tree. Other applications were running on the Mac.
+
+| App | PID | Median app RSS, MiB | Median tree RSS, MiB | Processes |
+| --- | ---: | ---: | ---: | ---: |
+| Vulpin | 89727 | 113.0 | 113.0 | 1 |
+| Android Studio | 88450 | 3,205.5 | 3,896.7 | 3 |
+
+[Raw samples](measurements/vulpin-vs-studio.csv) and [configuration](measurements/vulpin-comparison.json) preserve the observations. [Vulpin](screenshots/vulpin-editor.jpg) and [Studio](screenshots/android-studio-idle.jpg) show the source workloads.
+
+Separate Computer Use captures show Activity Monitor's Memory column at [82.9 MB for Vulpin](screenshots/vulpin-memory.jpg) and [2.65 GB for Android Studio](screenshots/android-studio-memory.jpg), with the matching PIDs visible. `vmmap -summary` reported root physical footprints of 82.8M and 2.6G. Activity Monitor Memory and `ps` RSS are different metrics and were captured at different times. Neither is a build or emulator peak.
+
+Reproduce after both apps have settled, substituting their current PIDs.
+
+```sh
+python3 scripts/memory-sample.py --app Vulpin=VULPIN_PID \
+  --app 'Android Studio=STUDIO_PID' --samples 15 --out target/memory.csv
+```
+
+Android Studio used a private configuration via [STUDIO_PROPERTIES](https://developer.android.com/tools/variables). Only the configuration, cache, plugin and log paths were redirected, using the [documented properties](https://developer.android.com/studio/troubleshoot#directories).
+
+### Startup
+
+The original direct-executable test did not find a window. `scripts/launch-bench.swift` instead uses macOS Launch Services and polls Core Graphics for a normal window owned by each newly launched PID. The same file opens on every run. Each unedited instance is closed before the next launch. No cache purge was performed.
+
+| Run | Registered window, ms | Onscreen window, ms |
+| --- | ---: | ---: |
+| 1 | 287.248 | 405.764 |
+| 2 | 430.911 | 580.668 |
+| 3 | 439.981 | 568.084 |
+| 4 | 372.990 | 526.265 |
+| 5 | 433.245 | 580.279 |
+| 6 | 425.038 | 557.065 |
+| Warm median, runs 2–6 | **430.911** | **568.084** |
+
+[Raw launches](measurements/vulpin-startup.csv). This measures window registration and visibility, not painted source, responsiveness or completion of compiler analysis. The first run is not a cold-cache measurement. Android Studio startup was not timed.
+
+```sh
+swift scripts/launch-bench.swift target/Vulpin.app PROJECT_DIR \
+  app/src/main/kotlin/org/example/trails/MainActivity.kt 6
+```
+
 ## Warm K2 and Compose Preview · 2026-12-31
 
 Measured signed release copies on macOS arm64 with JDK 21, Kotlin 2.3.20, Gradle 9.9.2 and Compose Multiplatform 1.10.3. The two-file Kotlin project defines a function returning a list and inspects its size. The Compose project renders a 480 × 238 PNG from a saved composable.

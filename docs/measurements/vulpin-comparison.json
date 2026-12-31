@@ -1,0 +1,19 @@
+{
+  "date": "2026-12-31",
+  "host": "MacBookPro18,2",
+  "ram_gib": 32,
+  "macos": "26.5.1 (25F80)",
+  "architecture": "arm64",
+  "vulpin_revision": "9d83864c3017df667f53b20dffb8287c7e2409df",
+  "vulpin_uncommitted_branding": true,
+  "vulpin_pid": 89727,
+  "android_studio_pid": 88450,
+  "android_studio_version": "AI-262.10968.63.2622.17032966",
+  "sample": "examples/trails, same disposable checkout and MainActivity.kt",
+  "studio_profile": "new isolated configuration, bundled plugins, unchanged VM options, JBR supplied by installed distribution",
+  "studio_wrapper": "Gradle 9.9.2, sync completed in 24.151 s",
+  "sampling": "15 ps RSS samples at 1 s intervals",
+  "memory_ui": "Activity Monitor Memory is separate from ps RSS",
+  "startup": "Launch Services, 6 runs, first excluded from warm median, window visibility is not first paint",
+  "excluded": "Other app instances, preexisting shared daemons, ADB and launchd-owned XPC helpers"
+}

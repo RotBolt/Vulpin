@@ -4,7 +4,7 @@ Open a trusted project and file. In **Agents**, choose **Enable sharing** and **
 
 ## Example client
 
-From the Strand checkout on macOS, select a word in a disposable editor buffer. Copy the socket path in Agents, then run this example. It proposes an uppercase replacement for that selection. The panel stays open for review.
+From the Vulpin checkout on macOS, select a word in a disposable editor buffer. Copy the socket path in Agents, then run this example. It proposes an uppercase replacement for that selection. The panel stays open for review.
 
 ```sh
 export STRAND_SOCKET="$(pbpaste)"
@@ -43,7 +43,7 @@ Use one UTF-8 JSON object terminated by LF per connection. Send `{"v":1,"op":"wo
 | `diff` | `path`, optional boolean `staged` | Saved working or staged patch within the desktop diff limits |
 | `worktrees` | None | Up to 200 checkouts with branch, absolute path, current and managed flags |
 | `propose` | `revision`, `start`, `end`, replacement `text` | Pending ID. One range up to 4,096 bytes per side. Empty ranges insert and empty replacements delete |
-| `scan` | `query` | ID for a cancellable background literal search in this window's Strand-managed worktree |
+| `scan` | `query` | ID for a cancellable background literal search in this window's Vulpin-managed worktree |
 | `result` | `id` | Pending or running status, or one of the last eight finished outcomes. Completed scans include hits under `output` |
 | `cancel` | `id` | Withdraw a pending proposal or cancel a running scan |
 

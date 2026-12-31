@@ -95,7 +95,7 @@ impl Shell {
                 if let Ok(size) = pending_size.try_recv()
                     && let Err(error) = pair.master.resize(size)
                 {
-                    eprintln!("strand: terminal resize failed: {error}");
+                    eprintln!("vulpin: terminal resize failed: {error}");
                 }
                 if write.write_all(&b).is_err() {
                     break;

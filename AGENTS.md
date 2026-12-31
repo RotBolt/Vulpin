@@ -1,6 +1,6 @@
-# Working on Strand
+# Working on Vulpin
 
-Work directly in the user's checkout at `~/labs/strand` on macOS. Keep Strand independent of Starling and other personal or company projects. Preserve local changes.
+Work directly in the user's checkout at `~/labs/strand` on macOS. Keep Vulpin independent of Starling and other personal or company projects. Preserve local changes.
 
 ## Start here
 

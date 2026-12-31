@@ -1,10 +1,10 @@
-# Strand delivery plan
+# Vulpin delivery plan
 
 [Product requirements](SPEC.md) govern scope. Phases may overlap when an experiment can retire a risk early. Consult the [development log](docs/development.md) before picking up work.
 
 | Phase | State | Exit evidence |
 | --- | --- | --- |
-| 0 · Verify the Mac preview | Partial | Locked build, tests, signed local bundle, real launch and screenshots, startup and process-tree baseline |
+| 0 · Verify the Mac preview | Partial | Signed Vulpin bundle, native screenshots, same-project memory comparison and 0.57 s median warm window appearance. First paint and cold startup remain open |
 | 1 · Engineering foundation | In progress | Living docs, macOS checks, reproducible benchmarks and reusable workspace services |
 | 2 · Daily editing | In progress | Command palette, splits, search, breadcrumbs, recent tabs, PTY sizing, Kotlin source navigation and K2 inspection, public member completion and opt-in live diagnostics landed. Evaluate compiler-backed refactoring |
 | 3 · Git and worktrees | In progress | Staging, commits, branches, worktrees, diffs, history, blame and text conflict resolution landed. Extend conflict coverage and measure concurrent worktrees |
@@ -22,3 +22,7 @@
 ## Early feasibility work
 
 Compare the K2 worker with language-server results for large Android and KMP projects. Measure latency and retained memory across many edited files. Compare the Compose JVM prototype with Layoutlib on Android resource and theme workloads. See [research](docs/research.md).
+
+## Future mobile stacks
+
+Explore Flutter and Dart integration after strengthening the Kotlin, Android and KMP foundation. This is a future direction, with no Flutter tooling implemented or delivery date committed.

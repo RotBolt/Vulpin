@@ -350,7 +350,7 @@ impl Screen {
                         div()
                             .text_color(rgb(BLUE))
                             .font_weight(FontWeight::BOLD)
-                            .child("◩  Strand"),
+                            .child("◩  Vulpin"),
                     )
                     .child(div().text_color(rgb(DIM)).child(name(&studio.project.0)))
                     .child(heading(title))

@@ -252,17 +252,17 @@ impl Studio {
                         if let Some(start) = started {
                             if let Some(launch) = s.launch_start.take() {
                                 eprintln!(
-                                    "strand: first_editor_us={}",
+                                    "vulpin: first_editor_us={}",
                                     launch.elapsed().as_micros()
                                 );
                             }
                             eprintln!(
-                                "strand: open bytes={bytes} tabs={} focused_us={}",
+                                "vulpin: open bytes={bytes} tabs={} focused_us={}",
                                 s.tabs.len(),
                                 start.elapsed().as_micros()
                             );
                             w.on_next_frame(move |_, _| {
-                                eprintln!("strand: open_frame_us={}", start.elapsed().as_micros())
+                                eprintln!("vulpin: open_frame_us={}", start.elapsed().as_micros())
                             });
                         }
                     }
@@ -579,7 +579,7 @@ impl Studio {
         {
             let start = Instant::now();
             w.on_next_frame(move |_, _| {
-                eprintln!("strand: input_frame_us={}", start.elapsed().as_micros())
+                eprintln!("vulpin: input_frame_us={}", start.elapsed().as_micros())
             });
         }
         if self.crumbs.is_some() && self.crumb_key(k, w, cx) {
@@ -827,7 +827,7 @@ impl Render for Studio {
                 div()
                     .text_color(rgb(BLUE))
                     .font_weight(FontWeight::BOLD)
-                    .child("◩  Strand"),
+                    .child("◩  Vulpin"),
             )
             .child(div().text_color(rgb(DIM)).child("/"))
             .child(div().min_w_0().truncate().child(name(&self.project.0)))
@@ -1033,7 +1033,7 @@ fn launch(project: Project, initial: Option<(PathBuf, Instant)>, cx: &mut App) {
         ..Default::default()
     };
     gpui_kit::open_window(options, cx, move |w, cx| {
-        w.set_window_title(&format!("{} — Strand", name(&project.0)));
+        w.set_window_title(&format!("{} — Vulpin", name(&project.0)));
         let view = cx.new(|cx| Studio::new(project, w, cx));
         if let Some((path, start)) = initial {
             view.update(cx, |s, cx| {
@@ -1043,7 +1043,7 @@ fn launch(project: Project, initial: Option<(PathBuf, Instant)>, cx: &mut App) {
                 s.open(path, w, cx)
             });
         }
-        eprintln!("strand: window model ready in {:?}", now.elapsed());
+        eprintln!("vulpin: window model ready in {:?}", now.elapsed());
         view
     })
     .detach_and_log_err(cx);
@@ -1054,7 +1054,7 @@ fn main() {
     let p = args.next().unwrap_or_else(|| ".".into());
     let initial = args.next().map(|p| (PathBuf::from(p), start));
     let project = Project::open(p).unwrap_or_else(|e| {
-        eprintln!("strand: {e}");
+        eprintln!("vulpin: {e}");
         std::process::exit(1)
     });
     gpui_kit::application()

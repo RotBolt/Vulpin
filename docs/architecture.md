@@ -1,4 +1,4 @@
-# Strand architecture
+# Vulpin architecture
 
 ## Current ownership
 
@@ -101,3 +101,7 @@ The comparison and rename are separate operations. A concurrent writer can still
 ## Evolution
 
 Per-client identity, multi-file transactions, long-term Kotlin backend selection and the Compose renderer remain open. Keep builds, language services and rendering workers lazy, cancellable and scoped to the correct worktree.
+
+## Branding compatibility
+
+The app and executable are Vulpin and `vulpin`. The Rust library retains the `strand` crate name. Existing `STRAND_*` settings, Gradle task names, protocol identifiers and managed-worktree storage remain compatible.

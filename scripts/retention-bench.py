@@ -36,15 +36,15 @@ def sample(pid, cycle, ax):
 
 def run(binary, ax):
     out = Path(tempfile.mkdtemp(dir="target", prefix="retention-")).resolve()
-    identifier = "dev.strand." + out.name.lower().replace("_", "-")
+    identifier = "dev.vulpin." + out.name.lower().replace("_", "-")
     app = out / "Retention.app"
-    executable = app / "Contents/MacOS/strand"
+    executable = app / "Contents/MacOS/vulpin"
     executable.parent.mkdir(parents=True)
     shutil.copy2(binary, executable)
     (app / "Contents/Info.plist").write_bytes(plistlib.dumps({
-        "CFBundleExecutable": "strand",
+        "CFBundleExecutable": "vulpin",
         "CFBundleIdentifier": identifier,
-        "CFBundleName": "Strand Retention",
+        "CFBundleName": "Vulpin Retention",
         "CFBundlePackageType": "APPL",
         "CFBundleVersion": "1",
         "NSHighResolutionCapable": True,
@@ -96,6 +96,6 @@ def run(binary, ax):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ax", action="store_true", help="wait for an accessibility client")
-    parser.add_argument("--binary", type=Path, default=Path("target/release/strand"))
+    parser.add_argument("--binary", type=Path, default=Path("target/release/vulpin"))
     args = parser.parse_args()
     run(args.binary, args.ax)

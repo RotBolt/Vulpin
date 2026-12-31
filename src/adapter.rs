@@ -138,7 +138,7 @@ fn handle(root: &Project, request: Request, events: &async_channel::Sender<Event
                     .iter()
                     .any(|t| t.managed && t.path == root.0)
             {
-                return Err(invalid("Start scan in a Strand-managed worktree window"));
+                return Err(invalid("Start scan in a Vulpin-managed worktree window"));
             }
             let (reply, rx) = mpsc::sync_channel(1);
             events

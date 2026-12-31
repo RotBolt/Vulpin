@@ -1,6 +1,8 @@
-# Strand product specification
+# Vulpin product specification
 
-Strand is an independent native IDE for Android and Kotlin Multiplatform (KMP). A developer should be able to open a large project, start editing promptly and stay responsive while builds, analysis and agent tasks run. Humans and external agents share workspace operations, including access to unsaved state.
+Vulpin, previously developed as Strand, is an independent native workspace for mobile development, starting with Kotlin, Android and Kotlin Multiplatform (KMP). A developer should be able to open a large project, start editing promptly and stay responsive while builds, analysis and agent tasks run. Humans and external agents share workspace operations, including access to unsaved state.
+
+Flutter and other mobile stacks are future expansion directions. Current implementation and verification focus on Kotlin, Android and KMP workflows.
 
 This document records product commitments. The [roadmap](ROADMAP.md) tracks delivery, the [development log](docs/development.md) records verification and [AGENTS.md](AGENTS.md) governs repository work.
 
@@ -10,7 +12,7 @@ The v0.1.0 snapshot at `99bc8aa` implements local project windows, lazy folder e
 
 ## Product constraints
 
-- **Native desktop.** Start on macOS with Rust, GPUI and GPUI Kit. Reuse mature components and call platform tooling where useful. No Electron or browser shell. Keep UI, workspace logic and platform services separable. Keep Strand independent of Starling.
+- **Native desktop.** Start on macOS with Rust, GPUI and GPUI Kit. Reuse mature components and call platform tooling where useful. No Electron or browser shell. Keep UI, workspace logic and platform services separable. Keep Vulpin independent of Starling.
 - **Responsiveness.** Minimize cold and warm startup, idle memory and typing latency. Defer expensive services until needed. Prefer incremental work, virtualized views, bounded caches, cancellation and backpressure. Avoid redundant processes, allocations and buffer copies. Set numerical budgets from repeatable measurements of the entire application and its helpers.
 - **Interaction.** Use familiar JetBrains-style shortcuts, compact toolbars, readable typography, consistent icons, visible focus, light and dark themes, resizable panels and collapsible tool windows. Keep code central. Use subtle motion. Avoid dashboard cards, decorative widgets, excessive rounding and gradients.
 - **Safety.** Preserve human edits across tab changes, failures and concurrent operations. Show conflicts and allow recovery. Never overwrite unsaved human work silently. Make long-running operations observable and cancellable.

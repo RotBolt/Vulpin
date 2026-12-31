@@ -2,7 +2,7 @@
 // launched windows, which close automatically. Attach mode never sends signals.
 //
 // swift scripts/desktop-bench.swift examples/learning 5
-// swift scripts/desktop-bench.swift --attach <strand-pid> 30
+// swift scripts/desktop-bench.swift --attach <vulpin-pid> 30
 // STRAND_BENCH_FILE=src/Partition.kt swift scripts/desktop-bench.swift --registered examples/learning 5
 //
 // The first normal on-screen window is a proxy for presentation. Core Graphics
@@ -37,7 +37,7 @@ func firstWindow(_ app: Process, since start: Double, registered: Bool) throws -
         }
         Thread.sleep(forTimeInterval: 0.005)
     }
-    throw Failure(app.isRunning ? "No matching window within 20 s" : "Strand exited before displaying a window")
+    throw Failure(app.isRunning ? "No matching window within 20 s" : "Vulpin exited before displaying a window")
 }
 
 struct Usage {
@@ -74,7 +74,7 @@ struct Sample {
             children[parent, default: []].append(pid)
             usage[pid] = Usage(rssKiB: rss, cpuSeconds: minutes * 60 + seconds)
         }
-        guard usage[root] != nil else { throw Failure("Strand process is no longer running") }
+        guard usage[root] != nil else { throw Failure("Vulpin process is no longer running") }
         var pending = [root]
         var selected: [pid_t: Usage] = [:]
         while let pid = pending.popLast() {
@@ -127,8 +127,8 @@ func benchmark(_ args: [String]) throws {
         var path = [UInt8](repeating: 0, count: Int(4 * MAXPATHLEN))
         guard let pid = pid_t(subject), pid > 0,
               proc_pidpath(pid, &path, UInt32(path.count)) > 0,
-              String(decoding: path.prefix { $0 != 0 }, as: UTF8.self).hasSuffix("/strand")
-        else { throw Failure("Supply the PID of a running strand executable") }
+              String(decoding: path.prefix { $0 != 0 }, as: UTF8.self).hasSuffix("/vulpin")
+        else { throw Failure("Supply the PID of a running vulpin executable") }
         try monitor(pid: pid, run: 1, start: now(), window: nil, samples: count)
         return
     }
@@ -136,7 +136,7 @@ func benchmark(_ args: [String]) throws {
     guard try fixture.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else {
         throw Failure("Supply a fixture directory")
     }
-    let binary = URL(fileURLWithPath: "target/Strand.app/Contents/MacOS/strand")
+    let binary = URL(fileURLWithPath: "target/Vulpin.app/Contents/MacOS/vulpin")
     for run in 1...count {
         let app = Process()
         app.executableURL = binary

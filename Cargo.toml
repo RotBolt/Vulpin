@@ -1,7 +1,10 @@
 [package]
-name = "strand"
+name = "vulpin"
 version = "0.1.0"
 edition = "2024"
+[lib]
+name = "strand"
+
 [features]
 default = ["desktop"]
 ui-test = ["desktop","gpui-kit/test-support"]
@@ -19,7 +22,7 @@ gpui-kit = { version = "=1.1.0", features=["tree-sitter-kotlin"], optional=true 
 portable-pty = {version="0.9",optional=true}
 vt100 = {version="0.16",optional=true}
 [[bin]]
-name="strand"
+name="vulpin"
 path="src/main.rs"
 required-features=["desktop"]
 [profile.dev]

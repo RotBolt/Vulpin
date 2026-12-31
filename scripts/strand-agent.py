@@ -1,4 +1,4 @@
-"""Local Strand v1 client. Each input line is one JSON request, with v=1 by default."""
+"""Local Vulpin v1 client. Each input line is one JSON request, with v=1 by default."""
 
 import argparse
 import json
@@ -19,13 +19,13 @@ def call(endpoint, request):
         with client.makefile("rb") as stream:
             line = stream.readline(4 * 1024 * 1024 + 1)
             if not line.endswith(b"\n"):
-                raise ValueError("Missing or incomplete Strand response")
+                raise ValueError("Missing or incomplete Vulpin response")
             return json.loads(line)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("socket", help="Copy path in Strand's Agents panel")
+    parser.add_argument("socket", help="Copy path in Vulpin's Agents panel")
     parser.add_argument("request", nargs="?", help="One JSON object, otherwise read JSON lines")
     args = parser.parse_args()
     inputs = [args.request] if args.request is not None else sys.stdin

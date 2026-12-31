@@ -2,12 +2,28 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2026-12-31 · Vulpin branding and measured launch footprint
+
+- Continued from `9d83864` and the existing branding changes. Renamed the app, executable, window labels and macOS workflow artifacts to Vulpin. The signed `target/Vulpin.app` includes the approved Arc ICNS. Kept the `strand` Rust library, existing environment settings, internal protocol names and worktree storage compatible.
+- Used Computer Use to capture the [Vulpin editor](screenshots/vulpin-editor.jpg), the same [source in Android Studio](screenshots/android-studio-idle.jpg), and Activity Monitor for [Vulpin](screenshots/vulpin-memory.jpg) and [Studio](screenshots/android-studio-memory.jpg). The Studio comparison used an isolated application copy and configuration, preserving the existing user session. Sync and indexing finished before memory sampling.
+- Measured 113.0 MiB Vulpin process-tree RSS and 3,896.7 MiB Studio process-tree RSS in 15 idle samples. Six Launch Services trials gave a 568.084 ms warm median to an onscreen Vulpin window after excluding run one. [Methods, raw samples and scope](performance.md#vulpin-and-android-studio--2026-12-31) distinguish RSS, Activity Monitor Memory and window appearance from full analysis readiness.
+- Shortened the README, linked the evidence, updated the LinkedIn draft and recorded [public README references](brand/readme-references.md). The Compose sample's transient unsaved editor text was left intact. Existing Compose verification remains recorded above its own checkpoint; no fresh Compose screenshot is used for this update.
+- Passed formatting, locked all-target Clippy with ui-test and warnings denied, 82 library and 22 native tests including ignored cases, release assembly and strict signature verification. Optional compiler and Android integration gates were not rerun. The memory sampler completed and the Swift Launch Services harness compiled and ran six trials. Nothing was pushed or published.
+
 ## 2026-12-31 · Semantic completion, live K2 and Compose Preview
 
 - Started at `47b19a5` with the KitFox rename already in the working tree. Added reusable Kotlin sessions and receiver completion in `2f9db5c`, the Compose JVM fixture in `b56a257` and the native controls in `acdb595`. No new Cargo dependencies.
 - Used Computer Use in signed Mac app copies. [Completed size](screenshots/semantic-completion.jpg) on a function returning a list, enabled Live, [triggered a type error from an unsaved edit](screenshots/k2-live-incremental.jpg) and undid the edit. [Inspected the unchanged model](screenshots/k2-reused.jpg) again and confirmed no remaining error. K2 recompiles the frontend for the selected sources on a text change. It reuses the worker, unchanged snapshots and the resolved model for repeated queries on identical inputs.
 - Used the native Preview pane to render [Mirror Lake](screenshots/compose-original.jpg). Changed the title on disk in the disposable project and [rendered Cedar Falls](screenshots/compose-edited-large.jpg) using the same Gradle outputs. [Output records the renderer time](screenshots/compose-render-time.jpg). A separate fixture with an unresolved font size opened [Problems](screenshots/compose-error.jpg) at 28:71. Unexpected keystrokes were preserved in the affected test buffer, and the diagnostic guard detected that it differed from the compiled source.
 - Passed fmt, locked all-target Clippy with warnings denied, all 82 library and 22 native tests with the K2 and Android variant checks enabled, mac-check and strict signing verification. The standalone workspace suite passed 59 with one ignored. Verified the final K2 child exited and was reaped after idling. See [measurements](performance.md#warm-k2-and-compose-preview--2026-12-31) for timing and process-tree memory. The prototype uses a configured Compose Multiplatform JVM task and needs further work to reach sub-second refresh.
+
+## 2026-12-31 · KitFox identity and public introduction
+
+- Adopted KitFox as the public name, positioned as a native workspace for mobile development starting with Kotlin, Android and KMP. Flutter is a future expansion direction. The executable, application bundle, environment variables and storage paths retain Strand for compatibility.
+- Reworked the README around screenshots, source-build setup, implemented milestones and next work. Moved detailed workflows to the user guide and added contribution guidance. Existing runtime screenshots remain unmodified and retain their original titles.
+- Created a fox-inspired geometric icon, macOS ICNS export and light 2D workspace banner. Brand notes record the PNG originals and generation prompts. These assets have not been installed into a runtime bundle.
+- Drafted the first LinkedIn post with the new name, contribution invitation and a suggested demo sequence. Nothing was published. A project license remains unselected.
+- Checked local document links and anchors, asset formats and icon representations, and whitespace. No application code changed or runtime tests were rerun for this documentation and artwork update.
 
 ## 2026-12-31 · Compiler inspection, variant sync and Android deployment
 

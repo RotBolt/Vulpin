@@ -145,7 +145,7 @@ impl Studio {
                 }
                 if s.profile {
                     eprintln!(
-                        "strand: kotlin query={query:?} hits={} us={}",
+                        "vulpin: kotlin query={query:?} hits={} us={}",
                         results.hits.len(),
                         start.elapsed().as_micros()
                     );

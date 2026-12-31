@@ -6845,22 +6845,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d08889ec5408683408db66ad89e0e1f93dff55c73a4ccc71c427d5b277ee47e6"
 
 [[package]]
-name = "strand"
-version = "0.1.0"
-dependencies = [
- "async-channel",
- "gpui-kit",
- "libc",
- "portable-pty",
- "serde",
- "serde_json",
- "tempfile",
- "tree-sitter",
- "tree-sitter-kotlin-sg",
- "vt100",
-]
-
-[[package]]
 name = "streaming-iterator"
 version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7766,6 +7750,22 @@ checksum = "a5924018406ce0063cd67f8e008104968b74b563ee1b85dde3ed1f7cb87d3dbd"
 dependencies = [
  "arrayvec",
  "memchr",
+]
+
+[[package]]
+name = "vulpin"
+version = "0.1.0"
+dependencies = [
+ "async-channel",
+ "gpui-kit",
+ "libc",
+ "portable-pty",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tree-sitter",
+ "tree-sitter-kotlin-sg",
+ "vt100",
 ]
 
 [[package]]
