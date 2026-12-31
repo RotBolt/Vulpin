@@ -16,6 +16,8 @@ pub(super) struct Lookup {
     revision: Revision,
     source: Rope,
     results: Option<Results>,
+    semantic: bool,
+    dependencies: Vec<(Revision, Rope)>,
 }
 
 impl Drop for Lookup {
@@ -50,10 +52,20 @@ impl Studio {
         let revision = tab.buffer.revision();
         let source = tab.state.read(cx).text().clone();
         let offset = tab.state.read(cx).cursor();
+        let dependencies = self
+            .tabs
+            .iter()
+            .map(|t| (t.buffer.revision(), t.state.read(cx).text().clone()))
+            .collect();
+        #[cfg(unix)]
+        let (session, scope) = self.kotlin_session();
         let live: Vec<_> = self
             .tabs
             .iter()
-            .filter(|t| language(t.buffer.path()) == "kotlin")
+            .filter(|t| {
+                language(t.buffer.path()) == "kotlin"
+                    || t.buffer.path().extension().is_some_and(|e| e == "java")
+            })
             .map(|t| (t.buffer.path().to_owned(), t.state.read(cx).text().clone()))
             .collect();
         self.select(self.active, w, cx);
@@ -70,6 +82,8 @@ impl Studio {
                 revision,
                 source,
                 results: None,
+                semantic: false,
+                dependencies,
             }),
         });
         let project = self.project.clone();
@@ -84,7 +98,21 @@ impl Studio {
         let roots = Vec::new();
         let start = Instant::now();
         let task = cx.background_executor().spawn(async move {
-            project.kotlin_query_in(&path, offset, &live, query, &cancel, &roots)
+            #[cfg(unix)]
+            if query == Query::Completion && path.extension().is_some_and(|e| e == "kt") {
+                let result = session.lock().ok().and_then(|mut session| {
+                    session
+                        .complete(&project, &path, offset, &live, &scope, &cancel)
+                        .ok()
+                        .flatten()
+                });
+                if let Some(result) = result {
+                    return Ok((result, true));
+                }
+            }
+            project
+                .kotlin_query_in(&path, offset, &live, query, &cancel, &roots)
+                .map(|r| (r, false))
         });
         cx.spawn_in(w, async move |me, cx| {
             let result = task.await;
@@ -97,7 +125,7 @@ impl Studio {
                 else {
                     return;
                 };
-                let results = match result {
+                let (results, semantic) = match result {
                     Ok(r) => r,
                     Err(error) => {
                         s.select(s.active, w, cx);
@@ -108,7 +136,9 @@ impl Studio {
                 let Some(tab) = s.tabs.get(s.active) else {
                     return;
                 };
-                if !lookup.current(tab, cx) {
+                if !lookup.current(tab, cx)
+                    || (semantic && !lookup.dependencies_current(&s.tabs, cx))
+                {
                     s.select(s.active, w, cx);
                     s.status = "Kotlin source changed · run the lookup again".into();
                     return;
@@ -141,6 +171,7 @@ impl Studio {
                 let jump =
                     query == Query::Definition && results.hits.len() == 1 && !results.truncated;
                 lookup.results = Some(results);
+                lookup.semantic = semantic;
                 if jump {
                     s.use_kotlin(0, w, cx);
                 }
@@ -161,8 +192,9 @@ impl Studio {
         let Some(hit) = results.hits.get(index).cloned() else {
             return;
         };
-        let tab = &mut self.tabs[self.active];
-        if !lookup.current(tab, cx) {
+        if !lookup.current(&self.tabs[self.active], cx)
+            || (lookup.semantic && !lookup.dependencies_current(&self.tabs, cx))
+        {
             self.select(self.active, w, cx);
             self.status = "Kotlin source changed · run the lookup again".into();
             return;
@@ -173,6 +205,7 @@ impl Studio {
             return;
         }
         let range = results.replace.clone();
+        let tab = &mut self.tabs[self.active];
         let state = &tab.state;
         let applied = tab.buffer.apply_edit(lookup.revision, || {
             state.update(cx, |editor, cx| {
@@ -193,6 +226,8 @@ impl Studio {
         #[cfg(unix)]
         if applied.is_ok() {
             self.invalidate_analysis(cx);
+            self.preview_changed();
+            self.schedule_kotlin(cx);
         }
         if let Err(error) = applied {
             self.status = error.to_string();
@@ -204,6 +239,16 @@ impl Lookup {
     fn current(&self, tab: &Tab, cx: &App) -> bool {
         tab.buffer.revision() == self.revision && tab.state.read(cx).text() == &self.source
     }
+    fn dependencies_current(&self, tabs: &[Tab], cx: &App) -> bool {
+        tabs.len() == self.dependencies.len()
+            && tabs
+                .iter()
+                .zip(&self.dependencies)
+                .all(|(tab, (revision, text))| {
+                    tab.buffer.revision() == *revision && tab.state.read(cx).text() == text
+                })
+    }
+
     pub(super) fn render(&self, state: &Entity<CommandState>, cx: &Context<Studio>) -> Div {
         let id = state.entity_id();
         let confirm = cx.listener(move |s, index: &IndexPath, w, cx| {
@@ -217,6 +262,7 @@ impl Lookup {
         let title = match self.query {
             Query::Definition => "Definitions",
             Query::Usages => "Usages",
+            Query::Completion if self.semantic => "K2 member completion",
             Query::Completion => "Complete identifier",
             Query::Symbols => "Project symbols",
             Query::Diagnostics => "Syntax diagnostics",
@@ -248,6 +294,7 @@ impl Lookup {
                 let path = format!("{}:{}", hit.path.display(), hit.line);
                 let label = match self.query {
                     Query::Usages | Query::Diagnostics => hit.preview.clone(),
+                    Query::Completion if self.semantic => hit.preview.clone(),
                     _ => hit.text.clone(),
                 };
                 let kind = hit.detail.clone();

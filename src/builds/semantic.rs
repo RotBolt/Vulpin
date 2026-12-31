@@ -1,6 +1,7 @@
 //! K2 operates on one immutable set of live snapshots. No writes to the workspace.
 use super::*;
-use strand::compiler::{Analysis, Scope};
+use std::sync::Mutex;
+use strand::compiler::{Analysis, Scope, Session};
 use strand::kotlin::Hit;
 
 #[derive(Default)]
@@ -8,6 +9,9 @@ pub(super) struct Inspection {
     pub(super) flag: Option<Arc<AtomicBool>>,
     pub(super) status: String,
     result: Option<Analysis>,
+    pub(super) live: bool,
+    pending: Option<Task<()>>,
+    session: Arc<Mutex<Session>>,
 }
 
 impl Drop for Inspection {
@@ -19,6 +23,18 @@ impl Drop for Inspection {
 }
 
 impl Studio {
+    pub(crate) fn kotlin_session(&self) -> (Arc<Mutex<Session>>, Scope) {
+        let scope = self
+            .builds
+            .active_variant()
+            .map(|v| Scope {
+                roots: v.roots.clone(),
+                classpath: v.classpath.clone(),
+            })
+            .unwrap_or_default();
+        (self.builds.analysis.session.clone(), scope)
+    }
+
     pub(crate) fn invalidate_analysis(&mut self, cx: &mut Context<Self>) {
         let view = &mut self.builds.analysis;
         if let Some(flag) = &view.flag {
@@ -45,10 +61,36 @@ impl Studio {
     }
 
     pub(crate) fn check_kotlin(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if self.builds.busy() {
+        self.open_page(Page::Kotlin, w, cx);
+        self.start_kotlin(cx);
+    }
+
+    pub(super) fn toggle_live_kotlin(&mut self, cx: &mut Context<Self>) {
+        self.builds.analysis.live = !self.builds.analysis.live;
+        if self.builds.analysis.live {
+            self.schedule_kotlin(cx);
+        } else {
+            self.builds.analysis.pending = None;
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn schedule_kotlin(&mut self, cx: &mut Context<Self>) {
+        if !self.builds.analysis.live {
             return;
         }
-        self.open_page(Page::Kotlin, w, cx);
+        self.builds.analysis.pending = Some(cx.spawn(async move |me, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(450))
+                .await;
+            let _ = me.update(cx, |s, cx| s.start_kotlin(cx));
+        }));
+    }
+
+    fn start_kotlin(&mut self, cx: &mut Context<Self>) {
+        if self.builds.busy() || self.palette.is_some() {
+            return;
+        }
         self.invalidate_analysis(cx);
         let Some(tab) = self
             .tabs
@@ -100,8 +142,14 @@ impl Studio {
         let start = Instant::now();
         let worker = flag.clone();
         let file = name(&path);
+        let session = self.builds.analysis.session.clone();
         let task = cx.background_executor().spawn(async move {
-            let result = project.analyze_kotlin(&path, offset, &live, &scope, &worker);
+            let result = session
+                .lock()
+                .map_err(|_| io::Error::other("Kotlin worker unavailable"))
+                .and_then(|mut session| {
+                    session.inspect(&project, &path, offset, &live, &scope, &worker)
+                });
             (result, live)
         });
         cx.spawn(async move |me, cx| {
@@ -167,8 +215,13 @@ impl Studio {
                     });
                 }
                 view.status = format!(
-                    "Kotlin K2   ·   {file}   ·   {label}   ·   {} files   ·   {:.2}s",
+                    "Kotlin K2   ·   {file}   ·   {label}   ·   {} files   ·   {}   ·   {:.2}s",
                     r.sources,
+                    if r.reused_model {
+                        "Reused analysis".into()
+                    } else {
+                        format!("{} updated", r.changed_sources)
+                    },
                     start.elapsed().as_secs_f32()
                 );
                 view.result = Some(r);

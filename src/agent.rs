@@ -449,6 +449,8 @@ impl Studio {
                 Ok(()) => {
                     self.select(i, w, cx);
                     self.invalidate_analysis(cx);
+                    self.preview_changed();
+                    self.schedule_kotlin(cx);
                     self.config_changed(i, cx);
                     self.agent.finish(
                         id,

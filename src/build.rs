@@ -1,6 +1,7 @@
 //! Single Gradle task runner for trusted checkouts. Run on a worker.
 //! Stream events directly to the consumer and keep no history here.
 mod diagnostic;
+mod preview;
 pub use diagnostic::{Diagnostic, Severity};
 
 use crate::{Project, err};

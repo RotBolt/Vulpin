@@ -120,6 +120,8 @@ impl Studio {
         #[cfg(unix)]
         add("Gradle", "Sync Gradle Project", "", Self::sync_project);
         #[cfg(unix)]
+        add("Build", "Open Compose Preview", "", Self::show_preview);
+        #[cfg(unix)]
         add(
             "Android",
             "Android Emulator Devices",

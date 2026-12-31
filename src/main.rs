@@ -308,6 +308,8 @@ impl Studio {
                 #[cfg(unix)]
                 {
                     s.invalidate_analysis(cx);
+                    s.preview_changed();
+                    s.schedule_kotlin(cx);
                     if let Some(i) = s.tabs.iter().position(|t| t.state == source) {
                         s.config_changed(i, cx);
                     }

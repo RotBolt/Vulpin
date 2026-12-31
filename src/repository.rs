@@ -242,6 +242,7 @@ impl Studio {
         self.scan_generation += 1;
         #[cfg(unix)]
         {
+            self.clear_preview(w, cx);
             self.builds = builds::Builds::default();
         }
         self.folders.clear();

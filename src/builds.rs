@@ -1,6 +1,7 @@
 //! Per-window Gradle task selection, output and compiler locations.
 use super::*;
 mod devices;
+mod preview;
 mod semantic;
 mod variants;
 pub(crate) use devices::Devices;
@@ -36,6 +37,7 @@ enum Page {
     Project,
     Variants,
     Kotlin,
+    Preview,
     Devices,
     Output,
     Problems,
@@ -46,6 +48,7 @@ pub(super) struct Builds {
     variants: Vec<strand::sync::Variant>,
     active: Option<usize>,
     analysis: semantic::Inspection,
+    preview: preview::Preview,
     syncing: bool,
     pub visible: bool,
     input: Option<Entity<InputState>>,
@@ -73,6 +76,7 @@ impl Drop for Builds {
 
 enum Message {
     Model(Box<SyncModel>),
+    Frame(Arc<RenderImage>),
     Output(BuildEvent),
     Done(io::Result<BuildResult>),
 }
@@ -81,6 +85,7 @@ enum Job {
     Task(String),
     Sync(Option<String>),
     Launch(devices::Launch),
+    Preview(SvgRenderer),
 }
 
 impl Studio {
@@ -192,11 +197,16 @@ impl Studio {
         }
         self.select(self.active, w, cx);
         self.invalidate_analysis(cx);
+        let preview = matches!(job, Job::Preview(_));
+        if preview {
+            self.builds.preview.begin(w, cx);
+        }
         let b = &mut self.builds;
         b.syncing = matches!(job, Job::Sync(_));
         let task = match &job {
             Job::Task(t) => t.clone(),
             Job::Sync(v) => format!("Gradle sync  {}", v.as_deref().unwrap_or_default()),
+            Job::Preview(_) => "Compose preview".to_owned(),
             Job::Launch(run) => format!("{}  →  {}", run.task, run.serial()),
         };
         let flag = Arc::new(AtomicBool::new(false));
@@ -243,6 +253,18 @@ impl Studio {
                             })
                     }
                     Job::Launch(run) => run.execute(&p, &flag, emit),
+                    Job::Preview(svg) => {
+                        p.render_compose_preview(&flag, emit)
+                            .and_then(|(result, png)| {
+                                if let Some(png) = png {
+                                    let image = Image::from_bytes(ImageFormat::Png, png)
+                                        .to_image_data(svg)
+                                        .map_err(io::Error::other)?;
+                                    let _ = tx.send_blocking(Message::Frame(image));
+                                }
+                                Ok(result)
+                            })
+                    }
                 };
                 let _ = tx.send_blocking(Message::Done(result));
             });
@@ -251,6 +273,7 @@ impl Studio {
         } else {
             cx.spawn_in(w, async move |me, cx| {
                 let mut pending = None;
+                let mut frame = None;
                 loop {
                     let first = rx.recv().await;
                     let mut done = false;
@@ -263,6 +286,7 @@ impl Studio {
                             for _ in 0..128 {
                                 match next.take().or_else(|| rx.try_recv().ok()) {
                                     Some(Message::Model(m)) => pending = Some(m),
+                                    Some(Message::Frame(image)) => frame = Some(image),
                                     Some(Message::Output(event)) => b.record(event),
                                     Some(Message::Done(result)) => {
                                         let cancelled = b
@@ -280,7 +304,16 @@ impl Studio {
                                         };
                                         let synced = result.as_ref().is_ok_and(|r| r.success)
                                             && pending.is_some();
+                                        let rendered = result.as_ref().is_ok_and(|r| r.success)
+                                            && frame.is_some();
                                         b.finish(result, &task, start);
+                                        if preview {
+                                            if rendered && !b.preview.stale {
+                                                b.preview.image = frame.take();
+                                                b.page = Page::Preview;
+                                            }
+                                            b.preview.status = b.summary.clone();
+                                        }
                                         if synced && let Some(model) = pending.take() {
                                             b.use_model(*model, w, cx);
                                             if s.palette.as_ref().is_some_and(|p| p.is_kotlin()) {
@@ -460,6 +493,7 @@ impl Builds {
             ("Tasks", Page::Project),
             ("Variants", Page::Variants),
             ("Kotlin", Page::Kotlin),
+            ("Preview", Page::Preview),
             ("Devices", Page::Devices),
             ("Output", Page::Output),
             ("Problems", Page::Problems),
@@ -517,10 +551,24 @@ impl Builds {
                         .bg(rgb(0x324561))
                         .on_click(cx.listener(|s, _, w, cx| s.sync_project(w, cx))),
                 ),
-                Page::Kotlin => bar.child(
-                    action("Inspect at caret")
+                Page::Kotlin => bar
+                    .child(
+                        action(if self.analysis.live {
+                            "Live on"
+                        } else {
+                            "Live off"
+                        })
+                        .on_click(cx.listener(|s, _, _, cx| s.toggle_live_kotlin(cx))),
+                    )
+                    .child(
+                        action("Inspect at caret")
+                            .bg(rgb(0x324561))
+                            .on_click(cx.listener(|s, _, w, cx| s.check_kotlin(w, cx))),
+                    ),
+                Page::Preview => bar.child(
+                    action("Render preview")
                         .bg(rgb(0x324561))
-                        .on_click(cx.listener(|s, _, w, cx| s.check_kotlin(w, cx))),
+                        .on_click(cx.listener(|s, _, w, cx| s.render_preview(w, cx))),
                 ),
                 Page::Devices => bar.child(
                     action("Refresh devices")
@@ -552,9 +600,13 @@ impl Builds {
             .px_3()
             .gap_3()
             .text_size(px(12.));
-        if matches!(self.page, Page::Kotlin | Page::Variants | Page::Devices) {
+        if matches!(
+            self.page,
+            Page::Kotlin | Page::Variants | Page::Devices | Page::Preview
+        ) {
             let label = match self.page {
                 Page::Devices => devices.status.clone(),
+                Page::Preview => self.preview.status.clone(),
                 Page::Kotlin => self.analysis.status.clone(),
                 _ => self.variant_label(),
             };
@@ -596,6 +648,7 @@ impl Builds {
                 .child(match self.page {
                     Page::Kotlin => "Includes unsaved edits",
                     Page::Devices => "Build & run installs the selected APK",
+                    Page::Preview => "Renders saved source",
                     _ => "Run tasks only in trusted projects",
                 }),
         );
@@ -603,6 +656,7 @@ impl Builds {
         let body = div().flex_1().min_h_0().overflow_hidden();
         root = root.child(match self.page {
             Page::Variants => body.child(self.variants(cx)),
+            Page::Preview => body.child(self.preview.render()),
             Page::Devices => body.child(devices.render(self, cx)),
             Page::Kotlin => body.child(self.analysis.render(self, cx)),
             Page::Project => {
