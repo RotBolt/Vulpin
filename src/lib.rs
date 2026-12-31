@@ -4,6 +4,8 @@ pub mod adapter;
 pub mod buffer;
 #[cfg(all(unix, feature = "desktop"))]
 pub mod build;
+#[cfg(all(unix, feature = "desktop"))]
+pub mod compiler;
 pub mod git;
 pub mod gradle;
 #[cfg(feature = "desktop")]

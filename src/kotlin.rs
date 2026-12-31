@@ -67,8 +67,27 @@ impl Project {
         query: Query,
         cancel: &AtomicBool,
     ) -> io::Result<Results> {
+        self.kotlin_query_in(active, offset, live, query, cancel, &[])
+    }
+
+    /// Restrict project navigation to the selected compilation's source roots.
+    pub fn kotlin_query_in<T: Display>(
+        &self,
+        active: &Path,
+        offset: usize,
+        live: &[(PathBuf, T)],
+        query: Query,
+        cancel: &AtomicBool,
+        roots: &[PathBuf],
+    ) -> io::Result<Results> {
+        let included = |p: &Path| roots.is_empty() || roots.iter().any(|dir| p.starts_with(dir));
         if !kotlin(active) {
             return Err(err("Open a project Kotlin file"));
+        }
+        if !included(active) && query != Query::Diagnostics {
+            return Err(err(
+                "File outside the active compilation · switch variant in Build",
+            ));
         }
         let cancelled = || cancel.load(Ordering::Relaxed);
         if cancelled() {
@@ -137,14 +156,14 @@ impl Project {
                 if cancelled() || search.full() {
                     break;
                 }
-                if kotlin(path) && open.insert(path) {
+                if kotlin(path) && included(path) && open.insert(path) {
                     scan(&mut search, path, snapshot.to_string(), false)?;
                 }
             }
             if !search.full() {
                 let skipped = self
                     .walk_files(&cancelled, |path| {
-                        if kotlin(&path) && !open.contains(path.as_path()) {
+                        if kotlin(&path) && included(&path) && !open.contains(path.as_path()) {
                             match self.read(&path) {
                                 Ok(file) => {
                                     if scan(&mut search, &path, file.saved, false).is_err() {
@@ -628,6 +647,33 @@ mod tests {
             let r = query(&text, text.rfind("size").unwrap() + 2, Query::Definition);
             assert_eq!(r.hits.len(), 1, "{text} {:?}", r.hits);
             assert_eq!(r.hits[0].line, 2);
+        }
+    }
+
+    #[test]
+    fn scoped_queries_skip_inactive_sources_even_when_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Project::open(dir.path()).unwrap();
+        std::fs::create_dir(dir.path().join("demo")).unwrap();
+        std::fs::write(dir.path().join("demo/Edition.kt"), "val edition = 1").unwrap();
+        let main = Path::new("main/Entry.kt");
+        let live = [
+            (main.to_owned(), "fun label() = edition"),
+            ("full/Edition.kt".into(), "val edition = 2"),
+        ];
+        for flavor in ["demo", "full"] {
+            let found = p
+                .kotlin_query_in(
+                    main,
+                    16,
+                    &live,
+                    Query::Definition,
+                    &AtomicBool::new(false),
+                    &["main".into(), flavor.into()],
+                )
+                .unwrap();
+            assert_eq!(found.hits.len(), 1);
+            assert!(found.hits[0].path.starts_with(flavor));
         }
     }
 
