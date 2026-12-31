@@ -1,6 +1,6 @@
 # Trails
 
-Use this small two-module project to exercise Strand. The KMP module compiles common code for JVM and has two shared tests. The separate Android application packages a manifest-only debug APK. It has no launcher activity or dependency on the KMP module.
+This Android app uses a Kotlin Multiplatform library with a JVM target and two shared tests. The demo and full flavors each define `edition` and `routes` in their own Edition.kt. Both call the same shared trail formatter. The two debug apps have distinct application IDs and can be installed together.
 
 Tested on macOS arm64 with JDK 21, Gradle 9.9.2, Android SDK platform 36, Android Gradle Plugin 9.5.1 and Kotlin 2.3.20. Put the compatible Gradle executable on PATH and set JAVA_HOME and ANDROID_HOME. This sample does not ship a wrapper. The first build can download plugins, dependencies and SDK tools.
 
@@ -9,10 +9,16 @@ From the Strand root, open a disposable copy after building Strand.
 ```sh
 sample=$(mktemp -d "$PWD/target/trails.XXXXXXXX")
 cp -R examples/trails/. "$sample/"
-target/release/strand "$sample" shared/src/jvmMain/kotlin/trails/Main.kt
+target/release/strand "$sample" app/src/main/kotlin/org/example/trails/MainActivity.kt
 ```
 
-1. Put the caret on `trailLabel` and press Cmd+B. The declaration lives in commonMain. Option+F7 lists three uses across jvmMain and commonTest.
-2. Open Build with Cmd+0. Select `:shared:jvmTest` and choose **Run task**. Inspect the two results in `shared/build/test-results/jvmTest/`. Run `:app:assembleDebug` to create `app/build/outputs/apk/debug/app-debug.apk`.
-3. In Main.kt change `lake.distanceKm` to `lake.name`, save and run `:shared:compileKotlinJvm`. Click the type mismatch in Problems. Replace `name` with `dis`, press Cmd+J, choose `distanceKm` and save. Rebuild.
-4. Run the root task `trailReport`. It deliberately waits 60 seconds to exercise cancellation. Cancel after its first message, then start another task.
+1. Open Build with Cmd+0. In **Variants**, choose **Sync Gradle**. This executes the saved build scripts. Check that demoDebug includes the demo, main, jvmMain and commonMain Kotlin directories.
+2. With Kotlin 2.3.20 installed, inspect `edition` in MainActivity.kt with Cmd+Option+K. Follow **Go to declaration** into the demo flavor. Replace the integer 3 with `"three"` and inspect again before saving. Check the compiler error, undo the change and return to MainActivity.kt.
+3. In **Devices**, start a disposable AVD or choose an online emulator. **Build & run** installs or updates `org.example.trails.demo`. Expect two walks. Under **Variants**, choose **Select & sync** for fullDebug. Repeat inspection and deployment. Expect `org.example.trails.full` and four walks. Stop a Strand-launched device from its original window.
+4. In **Tasks**, run `:shared:jvmTest` and inspect `shared/build/test-results/jvmTest/`. To exercise cancellation, run the root task `trailReport` and cancel after the first message. It normally waits 60 seconds.
+
+To repeat the compiler and sync integration checks with a trusted disposable copy, run the following in the same shell. This does not start a device.
+
+```sh
+STRAND_K2_TEST=1 STRAND_TRAILS_TEST="$sample" cargo test --locked --features ui-test
+```
