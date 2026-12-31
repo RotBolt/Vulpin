@@ -127,6 +127,7 @@ impl Studio {
         };
         let path = tab.buffer.path().to_owned();
         let offset = tab.state.read(cx).cursor();
+        let line = tab.state.read(cx).text().offset_to_point(offset).row + 1;
         if self.builds.loading {
             self.builds.analysis.waiting_for_discovery = true;
             self.builds.analysis.status = "Reading Gradle files…".into();
@@ -249,7 +250,7 @@ impl Studio {
                     });
                 }
                 view.status = format!(
-                    "Kotlin K2   ·   {file}   ·   {label}   ·   {} files   ·   {}   ·   {:.2}s",
+                    "Kotlin K2   ·   {file}:{line}   ·   {label}   ·   {} files   ·   {}   ·   {:.2}s",
                     r.sources,
                     if r.reused_model {
                         "Reused analysis".into()

@@ -2,7 +2,7 @@
 use super::*;
 use gpui_kit::base::Button;
 
-pub(crate) fn control(id: &'static str, label: impl Into<SharedString>) -> Button {
+pub(crate) fn control(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Button {
     let label = label.into();
     Button::new(id)
         .accessibility_label(label.clone())
@@ -36,6 +36,11 @@ impl Studio {
                     .truncate()
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(name(&self.project.0)),
+            )
+            .child(
+                control("tools-files", "Project")
+                    .when(self.show_project, |d| d.bg(ui_color(EDGE)))
+                    .on_click(cx.listener(|s, _, _, cx| s.toggle_project(cx))),
             )
             .child(div().flex_1())
             .child(
@@ -134,15 +139,9 @@ impl Studio {
             .border_color(ui_color(EDGE))
             .bg(ui_color(PANEL))
             .child(
-                control("tools-files", "Project").on_click(cx.listener(|s, _, _, cx| {
+                control("tools-git", "Git").on_click(cx.listener(|s, _, w, cx| {
                     s.tools_open = false;
-                    s.toggle_project(cx);
-                })),
-            )
-            .child(
-                control("tools-git", "Git").on_click(cx.listener(|s, _, _, cx| {
-                    s.tools_open = false;
-                    s.toggle_git(cx);
+                    s.toggle_git(w, cx);
                 })),
             )
             .child(
@@ -155,7 +154,12 @@ impl Studio {
         let shelf = shelf
             .child(
                 control("tools-build", "Build").on_click(cx.listener(|s, _, w, cx| {
-                    s.toggle_build(w, cx);
+                    s.show_build_tasks(w, cx);
+                })),
+            )
+            .child(
+                control("tools-kotlin", "Kotlin").on_click(cx.listener(|s, _, w, cx| {
+                    s.show_kotlin_tools(w, cx);
                 })),
             )
             .child(
@@ -173,6 +177,14 @@ impl Studio {
                 s.show_preferences(w, cx);
             })),
         )
+    }
+
+    pub(super) fn bottom_visible(&self) -> bool {
+        #[cfg(unix)]
+        if self.builds.visible {
+            return true;
+        }
+        self.changes.visible || self.visible
     }
 
     #[cfg(unix)]

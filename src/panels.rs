@@ -32,7 +32,8 @@ impl Render for Panel {
 impl Panel {
     pub(super) fn handle(self, cx: &Context<Studio>) -> impl IntoElement {
         let (id, axis, edge) = match self {
-            Self::Project | Self::Git => ("sidebar-edge", Axis::Horizontal, HandleEdge::Trailing),
+            Self::Project => ("sidebar-edge", Axis::Horizontal, HandleEdge::Trailing),
+            Self::Git => ("git-edge", Axis::Vertical, HandleEdge::Leading),
             Self::Terminal => ("terminal-edge", Axis::Vertical, HandleEdge::Leading),
             Self::Split => ("split-edge", Axis::Horizontal, HandleEdge::Trailing),
             Self::Review => ("review-edge", Axis::Horizontal, HandleEdge::Leading),
@@ -69,7 +70,7 @@ impl Default for Panels {
         Self {
             grab: None,
             project: px(238.),
-            git: px(306.),
+            git: px(248.),
             terminal: px(228.),
             split: px(0.),
             review: px(390.),
@@ -112,7 +113,7 @@ impl Panels {
                 };
             }
             Panel::Project => (px(156.), viewport.width - px(320.)),
-            Panel::Git => (px(224.), viewport.width - px(320.)),
+            Panel::Git => (px(112.), viewport.height - STATUS_HEIGHT - px(210.)),
             Panel::Review => (px(302.), viewport.width - px(426.)),
             Panel::Terminal => (px(100.), viewport.height - STATUS_HEIGHT - px(210.)),
         };
@@ -137,8 +138,8 @@ impl Studio {
 
     pub(super) fn step_panel(&mut self, key: &str, w: &Window, cx: &mut Context<Self>) {
         let panel = match key {
+            "up" | "down" if self.changes.visible => Panel::Git,
             "up" | "down" => Panel::Terminal,
-            _ if self.changes.visible => Panel::Git,
             _ => Panel::Project,
         };
         let viewport = w.viewport_size();
@@ -172,14 +173,7 @@ impl Studio {
         let mut view = w.viewport_size();
         let sidebar = || {
             if self.show_project {
-                self.panels.extent(
-                    if self.changes.visible {
-                        Panel::Git
-                    } else {
-                        Panel::Project
-                    },
-                    view,
-                )
+                self.panels.extent(Panel::Project, view)
             } else {
                 px(0.)
             }
@@ -199,8 +193,8 @@ impl Studio {
                 view.width -= sidebar();
                 extent
             }
-            Panel::Project | Panel::Git => pointer.x,
-            Panel::Terminal => view.height - STATUS_HEIGHT - pointer.y,
+            Panel::Project => pointer.x,
+            Panel::Git | Panel::Terminal => view.height - STATUS_HEIGHT - pointer.y,
         };
         self.panels.set(panel, Panels::bounded(panel, size, view));
         cx.notify();
@@ -233,7 +227,7 @@ fn smaller_windows_preserve_preferences_and_editor_space() {
         Panels::bounded(Panel::Split, px(210.), size(px(320.), px(500.))),
         px(160.)
     );
-    assert_eq!(panels.extent(Panel::Git, small), px(210.));
+    assert_eq!(panels.extent(Panel::Git, small), px(158.));
     assert_eq!(panels.extent(Panel::Terminal, small), px(158.));
     assert_eq!(
         panels.extent(Panel::Review, size(px(728.), px(600.))),
@@ -245,6 +239,6 @@ fn smaller_windows_preserve_preferences_and_editor_space() {
     );
     assert_eq!(
         panels.extent(Panel::Git, size(px(900.), px(730.))),
-        px(306.)
+        px(248.)
     );
 }

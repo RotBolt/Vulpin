@@ -768,8 +768,6 @@ mod tests {
             "Update Kotlin value"
         );
         cx.update_window(h.into(), |_, w, cx| {
-            w.click("workbench-tools", cx);
-            w.click("tools-files", cx);
             w.click(("row", 1usize), cx);
         })
         .unwrap();
@@ -780,8 +778,10 @@ mod tests {
                 w.click("workbench-commands", cx);
                 w.input("Split Editor", cx);
                 w.press("enter", cx);
-                w.click("workbench-tools", cx);
-                w.click("tools-git", cx);
+                if !v.read(cx).changes.visible {
+                    w.click("workbench-tools", cx);
+                    w.click("tools-git", cx);
+                }
                 v.read(cx).tabs[1].state.entity_id()
             })
             .unwrap();

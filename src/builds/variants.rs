@@ -3,6 +3,14 @@ use super::*;
 use strand::sync::Variant;
 
 impl Studio {
+    pub(crate) fn show_build_tasks(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.open_page(Page::Project, w, cx);
+    }
+
+    pub(crate) fn show_kotlin_tools(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.open_page(Page::Kotlin, w, cx);
+    }
+
     pub(super) fn open_page(&mut self, page: Page, w: &mut Window, cx: &mut Context<Self>) {
         self.tools_open = false;
         if !self.builds.visible {

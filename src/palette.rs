@@ -133,6 +133,8 @@ impl Studio {
         #[cfg(unix)]
         add("Gradle", "Sync Gradle Project", "", Self::sync_project);
         #[cfg(unix)]
+        add("Kotlin", "Open Kotlin Tools", "", Self::show_kotlin_tools);
+        #[cfg(unix)]
         add("Build", "Open Compose Preview", "", Self::show_preview);
         #[cfg(unix)]
         add(
@@ -155,9 +157,7 @@ impl Studio {
         add("View", "Toggle Project", "Cmd 1", |s, _, cx| {
             s.toggle_project(cx)
         });
-        add("Git", "Toggle Git Changes", "Cmd 9", |s, _, cx| {
-            s.toggle_git(cx)
-        });
+        add("Git", "Toggle Git Changes", "Cmd 9", Self::toggle_git);
         add("Git", "Branches and Worktrees", "", |s, w, cx| {
             s.open_repository(false, w, cx)
         });

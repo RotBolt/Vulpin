@@ -293,7 +293,7 @@ impl Studio {
             self.select(i, w, cx);
             return;
         }
-        if self.show_project && !self.changes.visible {
+        if self.show_project {
             self.reveal_in_project(&file.path, cx);
         }
         let state = cx.new(|cx| {
@@ -576,6 +576,7 @@ impl Studio {
             }
         }
         self.visible = true;
+        self.changes.visible = false;
         #[cfg(unix)]
         {
             self.builds.visible = false;
@@ -688,7 +689,7 @@ impl Studio {
                 "o" if m.alt => self.kotlin(strand::kotlin::Query::Symbols, w, cx),
                 "t" if m.shift => self.reopen(w, cx),
                 "left" | "right" if m.alt && self.show_project => self.step_panel(&k.key, w, cx),
-                "up" | "down" if m.alt && self.visible => self.step_panel(&k.key, w, cx),
+                "up" | "down" if m.alt && self.bottom_visible() => self.step_panel(&k.key, w, cx),
                 "o" if m.shift => self.show_picker(Mode::Files, w, cx),
                 "p" if m.shift => self.show_palette(w, cx),
                 "\\" => self.toggle_split(w, cx),
@@ -700,7 +701,7 @@ impl Studio {
                     }
                 }
                 "1" => self.toggle_project(cx),
-                "9" => self.toggle_git(cx),
+                "9" => self.toggle_git(w, cx),
                 "[" | "]" if m.shift && !self.tabs.is_empty() => {
                     let n = self.tabs.len();
                     self.select(
@@ -753,11 +754,7 @@ impl Render for Studio {
             return resolution.render(self, w.viewport_size().width, cx);
         }
         let viewport = w.viewport_size();
-        let panel = if self.changes.visible {
-            Panel::Git
-        } else {
-            Panel::Project
-        };
+        let panel = Panel::Project;
         let width = if self.show_project {
             self.panels.extent(panel, viewport)
         } else {
@@ -765,9 +762,7 @@ impl Render for Studio {
         };
         let current = self.tabs.get(self.active);
         let sidebar = self.show_project.then(|| {
-            let content = if self.changes.visible {
-                self.changes.panel(cx)
-            } else {
+            let content = {
                 let mut rows = vec![];
                 self.rows(Path::new(""), &mut rows);
                 div()
@@ -915,11 +910,23 @@ impl Render for Studio {
                 )
                 .child(action("Open project…").on_click(cx.listener(|s, _, _, cx| s.choose(cx))))
         });
+        if self.changes.visible {
+            body = body.child(
+                self.changes
+                    .panel(current.map(|tab| tab.buffer.path()), cx)
+                    .relative()
+                    .h(self.panels.extent(Panel::Git, viewport))
+                    .border_t_1()
+                    .border_color(ui_color(EDGE))
+                    .child(Panel::Git.handle(cx)),
+            );
+        }
         #[cfg(unix)]
         if self.builds.visible {
             body = body.child(self.builds.panel(
                 self.panels.extent(Panel::Terminal, viewport),
                 &self.devices,
+                current,
                 cx,
             ));
         } else if self.agent.visible && review_width == px(0.) {
@@ -957,11 +964,22 @@ impl Render for Studio {
                     .h(height)
                     .overflow_hidden()
                     .on_click(cx.listener(|s, _, w, cx| s.term_focus.focus(w, cx)))
-                    .child(div().text_color(ui_color(BLUE)).px_3().h(px(32.)).line_height(px(32.)).truncate().child(if t.ended {
-                        "Shell exited · toggle Terminal to restart".to_string()
-                    } else {
-                        format!("Terminal    {cols} × {rows}    ·    Shift + Page Up / Down for history")
-                    }))
+                    .child(
+                        div()
+                            .text_color(ui_color(BLUE))
+                            .px_3()
+                            .h(px(32.))
+                            .line_height(px(32.))
+                            .truncate()
+                            .child(if t.ended {
+                                "Shell exited · toggle Terminal to restart".to_string()
+                            } else {
+                                format!(
+                                    "Terminal · {} · {cols} × {rows} · ⇧PgUp / ⇧PgDn for history",
+                                    name(&self.project.0)
+                                )
+                            }),
+                    )
                     .child(
                         div()
                             .id("shell")
@@ -1138,10 +1156,17 @@ mod workflow {
         .unwrap();
         cx.run_until_parked();
         cx.update_window(h.into(), |_, w, cx| {
-            w.drag(point(px(304.), px(122.)), point(px(418.), px(122.)), cx);
+            assert!(v.read(cx).show_project);
+            assert!(v.read(cx).changes.visible);
+            let bottom = w.viewport_size().height - super::panels::STATUS_HEIGHT;
+            w.drag(
+                point(px(510.), bottom - px(246.)),
+                point(px(510.), bottom - px(362.)),
+                cx,
+            );
             assert_eq!(
                 v.read(cx).panels.extent(Panel::Git, w.viewport_size()),
-                px(418.)
+                px(362.)
             );
             assert_eq!(
                 v.read(cx).panels.extent(Panel::Project, w.viewport_size()),
@@ -1153,7 +1178,7 @@ mod workflow {
             w.dispatch_event(
                 MouseDownEvent {
                     button: MouseButton::Left,
-                    position: point(px(416.), px(120.)),
+                    position: point(px(510.), bottom - px(360.)),
                     ..Default::default()
                 }
                 .to_platform_input(),
@@ -1163,7 +1188,7 @@ mod workflow {
             w.dispatch_event(
                 MouseUpEvent {
                     button: MouseButton::Left,
-                    position: point(px(485.), px(120.)),
+                    position: point(px(510.), bottom - px(420.)),
                     ..Default::default()
                 }
                 .to_platform_input(),
@@ -1172,7 +1197,7 @@ mod workflow {
             w.render_frame(cx);
             assert_eq!(
                 v.read(cx).panels.extent(Panel::Git, w.viewport_size()),
-                px(485.)
+                px(420.)
             );
             w.click(("file-diff", 0usize), cx);
         })

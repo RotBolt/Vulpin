@@ -98,6 +98,7 @@ impl Studio {
         self.builds.visible = !self.builds.visible;
         if self.builds.visible {
             self.visible = false;
+            self.changes.visible = false;
             self.agent.visible = false;
             if self.builds.input.is_none() {
                 self.builds.input = Some(cx.new(|cx| {
@@ -511,7 +512,19 @@ impl Builds {
 }
 
 impl Builds {
-    pub(super) fn panel(&self, height: Pixels, devices: &Devices, cx: &Context<Studio>) -> Div {
+    pub(super) fn panel(
+        &self,
+        height: Pixels,
+        devices: &Devices,
+        current: Option<&Tab>,
+        cx: &Context<Studio>,
+    ) -> Div {
+        let dedicated = match self.page {
+            Page::Kotlin => Some("Kotlin"),
+            Page::Preview => Some("Compose Preview"),
+            Page::Devices => Some("Devices"),
+            _ => None,
+        };
         let mut bar = div()
             .flex()
             .items_center()
@@ -520,23 +533,55 @@ impl Builds {
             .flex_shrink_0()
             .px_3()
             .bg(ui_color(PANEL))
-            .child(div().font_weight(FontWeight::SEMIBOLD).child("Build"));
-        for (label, page) in [
-            ("Tasks", Page::Project),
-            ("Variants", Page::Variants),
-            ("Kotlin", Page::Kotlin),
-            ("Preview", Page::Preview),
-            ("Devices", Page::Devices),
-            ("Output", Page::Output),
-            ("Problems", Page::Problems),
-        ] {
-            bar = bar.child(
-                action(label)
-                    .when(self.page == page, |d| d.bg(ui_color(0x324561)))
-                    .on_click(cx.listener(move |s, _, w, cx| {
-                        s.open_page(page, w, cx);
-                    })),
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(dedicated.unwrap_or("Build")),
             );
+        if dedicated.is_some() {
+            bar = bar.child(
+                workbench::control("open-build-from-tool", "Open Build")
+                    .on_click(cx.listener(|s, _, w, cx| s.show_build_tasks(w, cx))),
+            );
+        } else {
+            for (label, page) in [
+                ("Tasks", Page::Project),
+                ("Variants", Page::Variants),
+                ("Output", Page::Output),
+                ("Problems", Page::Problems),
+            ] {
+                bar = bar.child(
+                    action(label)
+                        .when(self.page == page, |d| d.bg(ui_color(0x324561)))
+                        .on_click(cx.listener(move |s, _, w, cx| s.open_page(page, w, cx))),
+                );
+            }
+        }
+        if self.page == Page::Kotlin
+            && let Some(tab) =
+                current.filter(|t| t.buffer.path().extension().is_some_and(|ext| ext == "kt"))
+        {
+            bar = bar
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(ui_color(DIM))
+                        .child(name(tab.buffer.path())),
+                )
+                .child(
+                    workbench::control("kotlin-caret-usages", "Find usages").on_click(
+                        cx.listener(|s, _, w, cx| s.kotlin(strand::kotlin::Query::Usages, w, cx)),
+                    ),
+                )
+                .child(
+                    workbench::control("kotlin-caret-definition", "Definition").on_click(
+                        cx.listener(|s, _, w, cx| {
+                            s.kotlin(strand::kotlin::Query::Definition, w, cx)
+                        }),
+                    ),
+                );
         }
         bar = bar
             .child(
@@ -706,6 +751,72 @@ impl Builds {
             Page::Kotlin => body.child(self.analysis.render(self, cx)),
             Page::Project => {
                 let mut list = div().id("gradle-modules").size_full().overflow_y_scroll();
+                if let Some(active) = self.active_variant() {
+                    let task = active.task.clone();
+                    list = list.child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_2()
+                            .px_3()
+                            .py_2()
+                            .bg(ui_color(PANEL))
+                            .border_b_1()
+                            .border_color(ui_color(EDGE))
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(format!("{} / {}", active.module, active.name)),
+                            )
+                            .child(
+                                div()
+                                    .font_family(panels::MONO)
+                                    .text_color(ui_color(DIM))
+                                    .child(task.clone()),
+                            )
+                            .child(div().flex_1())
+                            .when(!self.busy(), |row| {
+                                row.child(
+                                    workbench::control(
+                                        "build-active-target",
+                                        "Run selected target",
+                                    )
+                                    .bg(ui_color(0x324561))
+                                    .on_click(cx.listener(
+                                        move |s, _, w, cx| {
+                                            s.run_job(Job::Task(task.clone()), w, cx)
+                                        },
+                                    )),
+                                )
+                            })
+                            .child(
+                                workbench::control("build-change-target", "Change target")
+                                    .on_click(cx.listener(|s, _, w, cx| {
+                                        s.open_page(Page::Variants, w, cx)
+                                    })),
+                            ),
+                    );
+                } else if self.model.is_some() && !self.busy() && !self.loading {
+                    list = list.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .px_3()
+                            .py_1()
+                            .child(
+                                workbench::control("build-sync-targets", "Load build targets")
+                                    .bg(ui_color(0x324561))
+                                    .on_click(cx.listener(|s, _, w, cx| s.sync_project(w, cx))),
+                            )
+                            .child(
+                                div()
+                                    .text_color(ui_color(DIM))
+                                    .child("Sync Gradle to choose a compilation."),
+                            ),
+                    );
+                }
                 if let Some(model) = &self.model {
                     for note in &model.warnings {
                         list = list.child(

@@ -15,8 +15,7 @@ pub(super) struct Changes {
 
 impl Studio {
     pub(super) fn toggle_project(&mut self, cx: &mut Context<Self>) {
-        self.show_project = self.changes.visible || !self.show_project;
-        self.changes.visible = false;
+        self.show_project = !self.show_project;
         if self.show_project {
             if !self.folders.contains_key(Path::new("")) {
                 self.scan(PathBuf::new(), cx);
@@ -45,11 +44,21 @@ impl Studio {
         }
     }
 
-    pub(super) fn toggle_git(&mut self, cx: &mut Context<Self>) {
-        self.show_project = !self.show_project || !self.changes.visible;
-        self.changes.visible = self.show_project;
+    pub(super) fn toggle_git(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.tools_open = false;
+        self.changes.visible = !self.changes.visible;
         if self.changes.visible {
+            self.visible = false;
+            #[cfg(unix)]
+            {
+                self.builds.visible = false;
+            }
             self.refresh_changes(cx);
+        }
+        if let Some(tab) = self.tabs.get(self.active) {
+            tab.state.update(cx, |editor, cx| editor.focus(w, cx));
+        } else {
+            self.root_focus.focus(w, cx);
         }
         cx.notify();
     }
@@ -267,7 +276,7 @@ impl Changes {
         )
     }
 
-    pub(super) fn panel(&self, cx: &Context<Studio>) -> Div {
+    pub(super) fn panel(&self, active: Option<&Path>, cx: &Context<Studio>) -> Div {
         let mut entries = div().id("changes").flex_1().min_h_0().overflow_y_scroll();
         let mut staged = Vec::new();
         let mut conflicts = Vec::new();
@@ -452,48 +461,81 @@ impl Changes {
                     .child(format!("Showing 200 of {} paths", self.files.len())),
             );
         }
-        div()
+        let next = self
+            .files
+            .iter()
+            .filter(|change| !change.conflicted() || matches!(&change.xy, b"AA" | b"UU"))
+            .min_by_key(|change| {
+                let current = active.is_some_and(|path| path == change.path);
+                (!current, !change.conflicted(), !change.unstaged())
+            })
+            .cloned();
+        let header = div()
+            .h(px(38.))
             .flex_shrink_0()
-            .bg(ui_color(PANEL))
+            .px_3()
             .flex()
-            .flex_col()
+            .items_center()
+            .gap_2()
+            .child(div().font_weight(FontWeight::SEMIBOLD).child("Git"))
             .child(
                 div()
-                    .h(px(39.))
-                    .px_3()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child("Git changes")
-                    .child(
-                        action("Refresh")
-                            .on_click(cx.listener(|s, _, _, cx| s.refresh_changes(cx))),
-                    ),
-            )
-            .child(
-                div()
-                    .px_3()
-                    .pb_2()
+                    .min_w_0()
                     .truncate()
                     .text_color(ui_color(BLUE))
                     .child(self.label.clone()),
             )
-            .child(entries)
-            .when(self.branch.is_some(), |d| {
-                d.child(
-                    action("Repository history")
-                        .on_click(cx.listener(|s, _, w, cx| s.repo_history(w, cx))),
+            .child(div().flex_1())
+            .when_some(next, |header, change| {
+                let label = if change.conflicted() {
+                    "Review conflict"
+                } else {
+                    "Review change"
+                };
+                header.child(
+                    workbench::control("git-review-next", label)
+                        .accessibility_label(format!("{label}: {}", change.path.display()))
+                        .bg(ui_color(0x324561))
+                        .on_click(cx.listener(move |s, _, w, cx| {
+                            if change.conflicted() {
+                                s.review_conflict(change.clone(), w, cx);
+                            } else {
+                                s.inspect_file(
+                                    change.path.clone(),
+                                    change.staged() && !change.unstaged(),
+                                    w,
+                                    cx,
+                                );
+                            }
+                        })),
                 )
-                .child(
+            })
+            .child(action("Refresh").on_click(cx.listener(|s, _, _, cx| s.refresh_changes(cx))))
+            .child(action("Hide").on_click(cx.listener(|s, _, w, cx| s.toggle_git(w, cx))));
+        div()
+            .flex_shrink_0()
+            .min_h_0()
+            .bg(ui_color(PANEL))
+            .flex()
+            .flex_col()
+            .child(header)
+            .child(entries)
+            .when(self.branch.is_some(), |panel| {
+                panel.child(
                     div()
+                        .flex_shrink_0()
                         .px_2()
-                        .py_2()
+                        .py_1()
                         .border_t_1()
                         .border_color(ui_color(EDGE))
                         .flex()
                         .flex_wrap()
                         .items_center()
-                        .justify_between()
+                        .gap_2()
+                        .child(
+                            action("Repository history")
+                                .on_click(cx.listener(|s, _, w, cx| s.repo_history(w, cx))),
+                        )
                         .child(
                             action("Branches").on_click(
                                 cx.listener(|s, _, w, cx| s.open_repository(false, w, cx)),

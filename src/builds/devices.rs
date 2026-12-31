@@ -176,7 +176,11 @@ impl Devices {
         let app = b
             .active_variant()
             .filter(|v| v.application_id.is_some() && v.apk_dir.is_some());
-        let mut head = row().child(div().text_color(ui_color(BLUE)).child("Android"));
+        let mut head = row().child(
+            div()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child("Deploy target"),
+        );
         if let Some(v) = app {
             head = head
                 .child(div().child(format!("{}  /  {}", v.module, v.name)))
@@ -210,6 +214,22 @@ impl Devices {
             );
         }
         panel = panel.child(head);
+        let section = |heading| {
+            div()
+                .py_1()
+                .mt_1()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(heading)
+        };
+        panel = panel.child(section("Online devices"));
+        if self.listing.online.is_empty() {
+            panel = panel.child(
+                div()
+                    .py_1()
+                    .text_color(ui_color(DIM))
+                    .child("No device is online."),
+            );
+        }
         for (i, target) in self.listing.online.iter().enumerate() {
             let launch = target.clone();
             let mut item = row()
@@ -236,6 +256,7 @@ impl Devices {
             panel = panel.child(item);
         }
         if let Some(emu) = owned {
+            panel = panel.child(section("Emulator started by Vulpin"));
             let handle = emu.clone();
             let mut item = row()
                 .child(format!("{}    ·    {}", emu.avd, emu.serial))
@@ -251,7 +272,8 @@ impl Devices {
                 );
             }
             panel = panel.child(item);
-        } else if !self.busy() {
+        } else if !self.busy() && !self.listing.avds.is_empty() {
+            panel = panel.child(section("Configured virtual devices"));
             for (i, avd) in self.listing.avds.iter().enumerate() {
                 let name = avd.clone();
                 panel = panel.child(
