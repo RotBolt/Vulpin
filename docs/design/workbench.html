@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vulpin · Workbench directions</title>
+<style>
+  :root {
+    color-scheme: light;
+    --canvas: #eeeee8; --paper: #fdfdfa; --chrome: #f5f5ee; --panel: #f8f8f2;
+    --ink: #20251f; --muted: #565e53; --line: #dedfd3;
+    --accent: #315946; --accent-soft: #e4eee6; --warm: #9e4c2d; --warm-soft: #f8e9dc;
+    --minus: #8d443e; --minus-soft: #f9e9e6; --keyword: #6c4b78; --string: #386251;
+    --sans: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+    --mono: "SF Mono", Menlo, Consolas, monospace;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --canvas: #20241f; --paper: #252a25; --chrome: #2a3029; --panel: #2b322b;
+    --ink: #edf0e8; --muted: #b6c0b1; --line: #444d41;
+    --accent: #b2d7bd; --accent-soft: #304638; --warm: #ffc19a; --warm-soft: #49372b;
+    --minus: #ffb8b1; --minus-soft: #492f2d; --keyword: #dac4e8; --string: #a6cbaf;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--canvas); color: var(--ink); font: 500 14px/1.55 var(--sans); }
+  button, input { font: inherit; }
+  button {
+    cursor: pointer; background: transparent; color: inherit; border: 1px solid transparent;
+    border-radius: 6px; padding: 7px 11px; text-align: left;
+  }
+  button:hover { background: var(--accent-soft); }
+  button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  button:disabled { opacity: .52; cursor: default; }
+  button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+  h1, h2, p { margin: 0; }
+  .frame { width: min(1340px, calc(100% - 96px)); margin: 38px auto 34px; }
+  .page-head { display: flex; justify-content: space-between; align-items: end; gap: 20px; margin-bottom: 24px; }
+  h1 { font-size: clamp(34px, 4.2vw, 62px); letter-spacing: -.062em; line-height: 1.02; font-weight: 650; }
+  .subtitle { margin-top: 10px; color: var(--muted); font-size: 15px; }
+  .theme { border-color: var(--line); background: var(--paper); white-space: nowrap; }
+  .directions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
+  .direction { background: var(--chrome); border: 1px solid var(--line); padding: 12px 15px; min-width: 0; }
+  .direction strong, .direction small { display: block; }
+  .direction strong { font-size: 15px; }
+  .direction small { margin-top: 4px; color: var(--muted); font-size: 12px; font-weight: 500; }
+  .direction[aria-pressed="true"] { border-color: var(--accent); }
+  .demo-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 9px; }
+  .demo-head span { color: var(--muted); font-size: 12px; }
+  .group { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .group button { padding: 5px 8px; font-size: 12px; }
+  .workbench { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--paper);
+    box-shadow: 0 16px 40px #20261b12; }
+  .bar, .status { display: flex; align-items: center; gap: 8px; background: var(--chrome); padding: 8px 14px; }
+  .bar { border-bottom: 1px solid var(--line); min-height: 54px; }
+  .status { border-top: 1px solid var(--line); min-height: 38px; font: 12px var(--mono); }
+  .brand { height: 21px; width: 22px; position: relative; flex: none; }
+  .brand::before, .brand::after { content: ""; position: absolute; inset: 5px 3px; border-radius: 60% 60% 35% 35%; border: 2px solid var(--accent); transform: rotate(-35deg); }
+  .brand::after { inset: 8px 1px 2px 9px; border-color: var(--warm); }
+  .workspace { white-space: nowrap; font-weight: 700; }
+  .wide { flex: 1; min-width: 0; }
+  .bar button { font-size: 13px; white-space: nowrap; }
+  kbd { font: 11px var(--mono); color: var(--muted); margin-left: 5px; }
+  .waiting { color: var(--warm); background: var(--warm-soft); border-color: var(--line); }
+  .workspace-grid { min-height: 444px; display: grid; grid-template-columns: minmax(0, 1fr); }
+  .workspace-grid[data-layout="workbench"][data-panel="true"] { grid-template-columns: minmax(0, 1fr) minmax(310px, 33%); }
+  .workspace-grid[data-layout="task"][data-panel="true"] { grid-template-columns: minmax(310px, 36%) minmax(0, 1fr); }
+  .workspace-grid[data-layout="task"][data-panel="true"] aside { grid-column: 1; grid-row: 1; border-right: 1px solid var(--line); border-left: 0; }
+  .workspace-grid[data-layout="task"][data-panel="true"] .editor { grid-column: 2; grid-row: 1; }
+  .workspace-grid[data-layout="focus"][data-panel="true"] aside { border: 1px solid var(--line); margin: 0 24px 22px; border-radius: 8px; }
+  .editor { min-width: 0; }
+  .crumbs { display: flex; align-items: center; gap: 9px; padding: 15px 21px 11px; font-size: 12px; color: var(--muted); }
+  .crumbs strong { color: var(--ink); }
+  .code { margin: 5px 0 20px; padding: 0; list-style: none; counter-reset: rows; overflow-x: auto; }
+  .code li { display: flex; min-width: max-content; min-height: 26px; padding-right: 20px; font: 13px/26px var(--mono); white-space: pre; color: var(--ink); }
+  .code li::before { counter-increment: rows; content: counter(rows); display: inline-block; width: 50px; flex: none; padding-right: 14px; text-align: right; color: var(--muted); font-size: 11px; }
+  .code li.marked { background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
+  .kw { color: var(--keyword); } .str { color: var(--string); }
+  .in-editor { margin: 0 20px 14px 51px; color: var(--warm); border-color: var(--line); background: var(--warm-soft); }
+  aside { border-left: 1px solid var(--line); background: var(--panel); min-width: 0; padding: 16px 17px; }
+  aside[hidden] { display: none; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .panel-head h2 { font-size: 15px; font-weight: 700; }
+  .panel-close { padding: 2px 8px; font-size: 18px; color: var(--muted); }
+  .task-title { font-size: 20px; font-weight: 650; letter-spacing: -.025em; line-height: 1.25; }
+  .meta, .note { color: var(--muted); font-size: 12px; }
+  .meta { margin-top: 5px; }
+  .diff { overflow-x: auto; margin: 15px 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); }
+  .diff header { font-size: 12px; font-weight: 650; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  .diff pre { margin: 0; padding: 5px 9px; min-width: max-content; font: 11px/1.5 var(--mono); }
+  .minus { background: var(--minus-soft); color: var(--minus); }
+  .plus { background: var(--accent-soft); color: var(--accent); }
+  .note { margin: 6px 0 12px; }
+  .alert { margin: 12px 0; padding: 8px 10px; background: var(--warm-soft); border-left: 3px solid var(--warm); color: var(--warm); }
+  .primary { background: var(--accent); color: var(--paper); font-weight: 700; }
+  .primary:hover { background: var(--accent); text-decoration: underline; }
+  .secondary { border-color: var(--line); }
+  aside details { margin-top: 15px; border-top: 1px solid var(--line); padding-top: 10px; font-size: 12px; color: var(--muted); }
+  aside details p { margin-top: 6px; }
+  aside summary { cursor: pointer; font-weight: 650; color: var(--ink); }
+  .phase { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bottom { display: flex; justify-content: space-between; gap: 18px; align-items: center; padding-top: 12px; font-size: 12px; color: var(--muted); }
+  .bottom a { color: var(--accent); white-space: nowrap; }
+  dialog { color: var(--ink); background: var(--paper); width: min(460px, calc(100% - 40px)); border: 1px solid var(--line); border-radius: 10px; padding: 13px; }
+  dialog::backdrop { background: #20261b66; }
+  dialog input { width: 100%; padding: 10px; color: inherit; background: var(--chrome); border: 1px solid var(--line); border-radius: 5px; margin-bottom: 9px; }
+  .command { display: flex; justify-content: space-between; width: 100%; gap: 8px; }
+  .command[hidden] { display: none; }
+  .sr-only { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+  @media (max-width: 840px) {
+    .frame { width: calc(100% - 28px); margin-top: 22px; }
+    .workspace-grid[data-layout][data-panel="true"] { display: flex; flex-direction: column; }
+    .workspace-grid[data-layout="task"] aside { order: -1; }
+    aside { border-top: 1px solid var(--line); border-left: none; }
+  }
+  @media (max-width: 520px) {
+    .page-head { align-items: start; }
+    .directions { gap: 5px; }
+    .direction { padding: 8px; }
+    .direction strong { font-size: 12px; }
+    .direction small { display: none; }
+    .demo-head, .bottom { flex-wrap: wrap; }
+    .crumbs { padding-left: 13px; }
+    .bar { padding-inline: 7px; gap: 3px; }
+    .bar button { padding-inline: 6px; }
+    .bar kbd, .branch, .lang { display: none; }
+  }
+</style>
+</head>
+<body>
+<main class="frame">
+  <header class="page-head">
+    <div>
+      <h1>Vulpin workbench</h1>
+      <p class="subtitle">Three layouts for editing, delegating, and reviewing the same Trails change.</p>
+    </div>
+    <button class="theme" id="theme" type="button" aria-pressed="false">Dark mode</button>
+  </header>
+
+  <nav class="directions" aria-label="Design directions">
+    <button class="direction" data-layout="focus" aria-pressed="false"><strong>Focus editor</strong><small>Full-width code. Review opens in the file.</small></button>
+    <button class="direction" data-layout="workbench" aria-pressed="true"><strong>Shared workbench · Recommended</strong><small>Code stays in place while a side panel opens for the task.</small></button>
+    <button class="direction" data-layout="task" aria-pressed="false"><strong>Task desk</strong><small>Tasks and decisions lead. Code opens alongside.</small></button>
+  </nav>
+
+  <div class="demo-head">
+    <span>Interactive concept · Sample data</span>
+    <nav class="group" aria-label="Demo states">
+      <button data-scene="edit" aria-pressed="false">Edit</button>
+      <button data-scene="delegate" aria-pressed="false">Delegate</button>
+      <button data-scene="review" aria-pressed="true">Review</button>
+      <button data-scene="stale" aria-pressed="false">Stale proposal</button>
+    </nav>
+  </div>
+
+  <section class="workbench" aria-label="Trails workspace prototype">
+    <header class="bar">
+      <span class="brand" aria-hidden="true"></span><span class="workspace">Trails</span>
+      <span class="wide"></span>
+      <button data-action="commands">Commands <kbd>⌘⇧P</kbd></button>
+      <button data-action="delegate">Delegate</button>
+      <button class="waiting" id="review-button" data-action="review">Review <span id="review-count">1</span></button>
+    </header>
+
+    <div class="workspace-grid" id="workspace" data-layout="workbench" data-panel="true">
+      <section class="editor" aria-label="Code">
+        <div class="crumbs"><span id="path">shared / commonMain / trails</span><span aria-hidden="true">›</span><strong id="filename">Trail.kt</strong></div>
+        <ol class="code" id="code" aria-label="Kotlin source"></ol>
+        <button class="in-editor" id="inline-review" data-action="review">Review the proposal in this file</button>
+      </section>
+      <aside id="panel" aria-label="Context panel"></aside>
+    </div>
+
+    <footer class="status">
+      <span class="branch">main</span>
+      <span class="wide phase" id="status" role="status" aria-live="polite"></span>
+      <span class="lang">Kotlin</span>
+      <button data-action="tools">Tools</button>
+    </footer>
+  </section>
+
+  <footer class="bottom">
+    <span id="tradeoff">Best fit for daily editing with frequent agent handoffs.</span>
+    <a href="direction.md">Read the design decision and research</a>
+  </footer>
+</main>
+
+<dialog id="commands" aria-label="Workspace commands">
+  <label class="sr-only" for="command-search">Filter commands</label>
+  <input id="command-search" placeholder="Find a file or command…" autocomplete="off">
+  <button class="command" data-action="open-trail">Open Trail.kt <kbd>File</kbd></button>
+  <button class="command" data-action="open-test">Open TrailTest.kt <kbd>File</kbd></button>
+  <button class="command" data-action="review">Review agent proposal <kbd>Action</kbd></button>
+  <button class="command" data-action="delegate">Delegate selection <kbd>Action</kbd></button>
+  <button class="command" data-action="tools">Show build, Git and devices <kbd>Tools</kbd></button>
+  <p class="note" id="no-commands" hidden>No matching commands</p>
+</dialog>
+
+<script>
+(() => {
+  const state = { layout: 'workbench', scene: 'review', surface: 'review', file: 'Trail.kt', proposal: 'pending', localEdit: false };
+  const workspace = document.querySelector('#workspace');
+  const panel = document.querySelector('#panel');
+  const code = document.querySelector('#code');
+  const commandDialog = document.querySelector('#commands');
+  const filter = document.querySelector('#command-search');
+  const theme = document.querySelector('#theme');
+  const oldReturn = '    return "${trail.name} · $distance km"';
+  const newReturn = '    return "${trail.name} · ${trail.distanceKm} km"';
+  const testLines = [
+    'package trails', '', 'import kotlin.test.Test', 'import kotlin.test.assertEquals', '',
+    'class TrailTest {', '    @Test fun labelIncludesDistance() {',
+    '        assertEquals(', '            "Mirror Lake · 3 km",',
+    '            trailLabel(Trail("Mirror Lake", 3))', '        )', '    }', '}'
+  ];
+  const tradeoffs = {
+    focus: 'Best for uninterrupted editing. Longer reviews compete with the code for vertical space.',
+    workbench: 'Best fit for daily editing with frequent agent handoffs.',
+    task: 'Best for supervising several tasks. Direct editing gets less space.'
+  };
+
+  function sourceLines() {
+    if (state.file === 'TrailTest.kt') return testLines;
+    const distance = state.localEdit ? 'kilometers' : 'distance';
+    const body = state.proposal === 'applied'
+      ? [newReturn]
+      : ['    val ' + distance + ' = trail.distanceKm', oldReturn.replace('$distance', '$' + distance)];
+    return [
+      'package trails', '', 'data class Trail(val name: String, val distanceKm: Int)', '',
+      'fun trailLabel(trail: Trail): String {', ...body, '}', '',
+      'fun shortTrail(trail: Trail): Boolean = trail.distanceKm < 5'
+    ];
+  }
+
+  function renderCode() {
+    document.querySelector('#filename').textContent = state.file;
+    document.querySelector('#path').textContent = state.file === 'Trail.kt'
+      ? 'shared / commonMain / trails' : 'shared / commonTest / trails';
+    code.replaceChildren();
+    sourceLines().forEach((line, index) => {
+      const row = document.createElement('li');
+      if (state.file === 'Trail.kt' && [4, 5, 6].includes(index) && (state.surface === 'review' || state.surface === 'delegate')) {
+        row.className = 'marked';
+      }
+      const content = document.createElement('code');
+      for (const token of line.match(/"[^"]*"|\b(?:package|data|class|val|fun|return|import)\b|[^]+?/g) || []) {
+        if (token.startsWith('"') || /^(package|data|class|val|fun|return|import)$/.test(token)) {
+          const span = document.createElement('span');
+          span.className = token.startsWith('"') ? 'str' : 'kw';
+          span.textContent = token;
+          content.append(span);
+        } else {
+          content.append(token);
+        }
+      }
+      row.append(content);
+      code.append(row);
+    });
+  }
+
+  const access = '<details><summary>Context and permissions</summary><p>Attached selection · Trail.kt, lines 5–8</p><p>Read current selection · Propose edits · Build and shell require approval</p></details>';
+
+  function renderReview() {
+    if (state.proposal === 'applied') {
+      return '<p class="task-title">Applied to Trail.kt</p><p class="note">The change is in the editor buffer. It is ready to save.</p><button class="secondary" data-action="undo">Undo change</button>';
+    }
+    if (state.proposal === 'dismissed') {
+      return '<p class="task-title">Proposal dismissed</p><p class="note">The editor buffer kept your changes.</p><button class="secondary" data-action="review-again">Restore proposal</button>';
+    }
+    const stale = state.proposal === 'stale';
+    const baseName = state.localEdit && !stale ? 'kilometers' : 'distance';
+    return '<p class="task-title">Simplify trail label formatting</p>'
+      + '<p class="meta">Local agent · 1 file · ' + (stale ? 'Needs update' : 'Ready to review') + '</p>'
+      + '<div class="diff" aria-label="Proposed change"><header>Trail.kt · trailLabel</header><pre class="minus">−    val ' + baseName + ' = trail.distanceKm\n−    return "${trail.name} · $' + baseName + ' km"</pre><pre class="plus">+    return "${trail.name} · ${trail.distanceKm} km"</pre></div>'
+      + (stale
+        ? '<p class="alert">You edited this selection after the proposal. Review a fresh proposal before applying.</p><button class="primary" data-action="refresh">Request updated proposal</button>'
+        : '<p class="note">The existing label assertion covers this output. Tests have not been run in this demo.</p><button class="primary" data-action="apply">Apply to buffer</button>')
+      + ' <button class="secondary" data-action="dismiss">Dismiss</button>' + access;
+  }
+
+  function renderPanel() {
+    if (!state.surface) { panel.hidden = true; return; }
+    panel.hidden = false;
+    const title = { review: 'Review', delegate: 'Delegate', tools: 'Workspace tools', tasks: 'Workspace tasks' }[state.surface];
+    let content = '';
+    if (state.surface === 'review') content = renderReview();
+    if (state.surface === 'delegate') {
+      content = '<p class="task-title">Delegate a Trail.kt selection</p><p class="note">Ask the local agent to simplify the formatting while keeping the output stable.</p>'
+        + '<button class="primary" data-action="submit">Create sample proposal</button>' + access;
+    }
+    if (state.surface === 'tasks') {
+      content = '<p class="task-title">Trails tasks</p><p class="note">Open a focused task beside the editor.</p>'
+        + '<button class="secondary" data-action="review">Simplify trail label formatting</button>';
+    }
+    if (state.surface === 'tools') {
+      content = '<details open><summary>Build and devices</summary><p>demoDebug · Sample configuration</p><p>Gradle sync, diagnostics, and devices would open here.</p></details>'
+        + '<details><summary>Source control</summary><p>main · Staging, history and worktrees</p></details>'
+        + '<details><summary>Terminal</summary><p>The project terminal would open here on demand.</p></details>';
+    }
+    panel.innerHTML = '<header class="panel-head"><h2 tabindex="-1">' + title + '</h2>'
+      + '<button class="panel-close" data-action="close" aria-label="Close context panel">×</button></header>' + content;
+  }
+
+  function render() {
+    workspace.dataset.layout = state.layout;
+    workspace.dataset.panel = Boolean(state.surface);
+    document.querySelector('#tradeoff').textContent = tradeoffs[state.layout];
+    document.querySelectorAll('[data-layout].direction, [data-scene]').forEach(button => {
+      const selected = button.dataset.layout ? button.dataset.layout === state.layout : button.dataset.scene === state.scene;
+      button.setAttribute('aria-pressed', selected);
+    });
+    const pending = ['pending', 'stale'].includes(state.proposal);
+    document.querySelector('#review-count').textContent = pending ? '1' : '';
+    document.querySelector('#review-button').classList.toggle('waiting', pending);
+    document.querySelector('#inline-review').hidden = state.layout !== 'focus' || state.surface === 'review' || !pending;
+    document.querySelector('#status').textContent = {
+      pending: '1 proposal awaiting review', stale: 'Proposal needs a fresh snapshot',
+      applied: 'Trail.kt modified · Unsaved', dismissed: 'Proposal dismissed'
+    }[state.proposal];
+    renderCode();
+    renderPanel();
+  }
+
+  function showScene(scene) {
+    state.scene = scene;
+    state.file = 'Trail.kt';
+    state.localEdit = scene === 'stale';
+    state.proposal = scene === 'stale' ? 'stale' : 'pending';
+    state.surface = scene === 'edit' ? (state.layout === 'task' ? 'tasks' : null) : scene === 'delegate' ? 'delegate' : 'review';
+    render();
+  }
+
+  function act(action) {
+    if (action === 'commands') {
+      commandDialog.showModal();
+      filter.value = '';
+      filterCommands();
+      filter.focus();
+      return;
+    }
+    if (commandDialog.open) commandDialog.close();
+    switch (action) {
+      case 'review': state.scene = state.proposal === 'stale' ? 'stale' : 'review'; state.surface = 'review'; state.file = 'Trail.kt'; break;
+      case 'delegate': state.scene = 'delegate'; state.surface = 'delegate'; state.file = 'Trail.kt'; break;
+      case 'close': state.surface = null; break;
+      case 'open-trail': state.file = 'Trail.kt'; state.surface = null; break;
+      case 'open-test': state.file = 'TrailTest.kt'; state.surface = null; break;
+      case 'tools': state.surface = 'tools'; break;
+      case 'apply': if (state.proposal === 'pending') state.proposal = 'applied'; break;
+      case 'dismiss': state.proposal = 'dismissed'; break;
+      case 'undo': state.proposal = 'pending'; break;
+      case 'submit':
+      case 'refresh':
+      case 'review-again':
+        state.proposal = 'pending';
+        state.surface = 'review';
+        state.scene = 'review';
+        break;
+    }
+    render();
+    if (panel.hidden) {
+      document.querySelector('[data-action="commands"]').focus();
+    } else {
+      panel.querySelector('h2').focus({ preventScroll: true });
+    }
+  }
+
+  document.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    if (button.dataset.layout) {
+      state.layout = button.dataset.layout;
+      if (state.scene === 'edit') state.surface = state.layout === 'task' ? 'tasks' : null;
+      render();
+    }
+    if (button.dataset.scene) showScene(button.dataset.scene);
+    if (button.dataset.action) act(button.dataset.action);
+  });
+
+  function filterCommands() {
+    const value = filter.value.toLowerCase().trim();
+    const commands = Array.from(commandDialog.querySelectorAll('.command'));
+    commands.forEach(button => { button.hidden = !button.textContent.toLowerCase().includes(value); });
+    document.querySelector('#no-commands').hidden = commands.some(button => !button.hidden);
+  }
+  filter.addEventListener('input', filterCommands);
+  filter.addEventListener('keydown', event => {
+    if (event.key === 'Enter') commandDialog.querySelector('.command:not([hidden])')?.click();
+  });
+  document.addEventListener('keydown', event => {
+    if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'p') {
+      event.preventDefault();
+      if (!commandDialog.open) act('commands');
+    }
+    if (event.key === 'Escape' && !commandDialog.open && state.surface && panel.contains(document.activeElement)) act('close');
+  });
+  theme.addEventListener('click', () => {
+    const dark = document.documentElement.dataset.theme !== 'dark';
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    theme.setAttribute('aria-pressed', String(dark));
+    theme.textContent = dark ? 'Light mode' : 'Dark mode';
+  });
+  render();
+})();
+</script>
+</body>
+</html>

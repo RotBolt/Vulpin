@@ -21,6 +21,8 @@
 
 ## Early feasibility work
 
+Use the [Shared workbench direction](docs/design/direction.md) for the next native shell prototype. Compare the existing and proposed layouts on the same Trails checkout before changing the default.
+
 Compare the K2 worker with language-server results for large Android and KMP projects. Measure latency and retained memory across many edited files. Exercise previews across multiple files, Android themes and resource qualifiers. Measure warm Layoutlib rendering separately from Gradle. See [research](docs/research.md).
 
 ## Future mobile stacks
