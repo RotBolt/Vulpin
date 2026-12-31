@@ -3,8 +3,10 @@
 import groovy.json.JsonOutput
 import org.gradle.api.artifacts.type.ArtifactTypeDefinition
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
 
 def android = []
+def kmpAndroid = [:]
 def modelTask = "strandToolingModel"
 def selection = System.getProperty("strand.sync.task")
 def report = new File(System.getProperty("strand.sync.dir"), "model.json")
@@ -25,6 +27,12 @@ gradle.beforeProject { p ->
             } as Action)
         }
     }
+    p.pluginManager.withPlugin("com.android.kotlin.multiplatform.library") {
+        def api = p.extensions.getByName("androidComponents")
+        api.onVariants(api.selector().all(), { v ->
+            kmpAndroid[p] = api
+        } as Action)
+    }
     if (p != p.rootProject) return
     p.tasks.register(modelTask) { task ->
         task.doLast {
@@ -37,6 +45,7 @@ gradle.beforeProject { p ->
             }
             // Defer compile dependency resolution until we know the selection.
             def configs = [:]
+            def publications = [:]
             def defaults = []
             android.each { tuple ->
                 def (project, api, v, app) = tuple
@@ -49,7 +58,7 @@ gradle.beforeProject { p ->
                 def dirs = [v.sources.java, v.sources.kotlin].findAll { it != null }
                     .collectMany { it.all.get().collect { entry -> entry.asFile } }
                 def row = [module: project.path, name: v.name, task: key,
-                           roots: sources(dirs), classpath: []]
+                           roots: sources(dirs), common_roots: [], classpath: []]
                 if (app) {
                     row.application_id = v.applicationId.get()
                     // AGP is on the plugin's classloader, not the init script's.
@@ -59,6 +68,7 @@ gradle.beforeProject { p ->
                 }
                 result.variants.add(row)
                 configs[key] = { [v.compileConfiguration, api.sdkComponents.bootClasspath.get()*.asFile] }
+                if (!app) publications[key] = v.name + "ApiElements"
             }
             requireLimit(p.allprojects.size(), 256, "modules")
             p.allprojects.each { q ->
@@ -73,16 +83,25 @@ gradle.beforeProject { p ->
                     (kmp ? kotlin.targets : [kotlin.target]).each { target ->
                         def platform = target.platformType.toString()
                         if (platform != "common") targets.add(target.name ?: platform)
-                        if (platform != "jvm") return
+                        def api = platform == "androidJvm" ? kmpAndroid[q] : null
+                        if (platform != "jvm" && api == null) return
                         def main = target.compilations.findByName("main")
                         if (!main) return
                         def key = taskPath(q, main.compileKotlinTaskName)
                         def dirs = main.allKotlinSourceSets.collectMany { it.kotlin.srcDirs }
-                        def java = q.extensions.findByName("sourceSets")?.findByName("main")
-                        if (java) dirs.addAll(java.java.srcDirs)
+                        def common = (main.allKotlinSourceSets - main.kotlinSourceSets)
+                            .collectMany { it.kotlin.srcDirs }
+                        if (jvm) {
+                            def java = q.extensions.findByName("sourceSets")?.findByName("main")
+                            if (java) dirs.addAll(java.java.srcDirs)
+                        }
                         result.variants.add([module:q.path, name: target.name ?: platform, task:key,
-                                             roots:sources(dirs), classpath:[]])
-                        configs[key] = { [q.configurations.getByName(main.compileDependencyConfigurationName), []] }
+                                             roots:sources(dirs), common_roots:sources(common), classpath:[]])
+                        configs[key] = {
+                            [q.configurations.getByName(main.compileDependencyConfigurationName),
+                             api == null ? [] : api.sdkComponents.bootClasspath.get()*.asFile]
+                        }
+                        publications[key] = target.apiElementsConfigurationName
                     }
                 }
                 if (android.any { it[0] == q }) {
@@ -111,20 +130,32 @@ gradle.beforeProject { p ->
                 def (configuration, boot) = configs[active]()
                 chosen.classpath = paths(boot)
                 def incoming = configuration.incoming
-                // A project jar may not exist on a fresh checkout. Use sources
-                // for local dependencies without executing their producer tasks.
-                incoming.resolutionResult.allComponents.each { component ->
-                    def id = component.id
+                // A project JAR may not exist on a fresh checkout. Follow the
+                // selected compile dependency edges instead of guessing from module names.
+                def selectedPublications = [:].withDefault { [] as Set }
+                incoming.resolutionResult.allDependencies.each { edge ->
+                    if (!(edge instanceof ResolvedDependencyResult) || edge.constraint) return
+                    def id = edge.selected.id
                     if (!(id instanceof ProjectComponentIdentifier) || id.projectPath == chosen.module) return
-                    def dep = rows.find { candidate ->
-                        id.build.buildPath == ":" && candidate.module == id.projectPath &&
-                            component.variants.any { it.displayName == candidate.name + "ApiElements" ||
-                                (it.displayName == "apiElements" && candidate.name == "jvm") }
+                    if (id.build.buildPath != ":") {
+                        warn("No local source mapping for " + id.displayName)
+                        return
                     }
-                    if (dep) chosen.roots.addAll(dep.roots)
-                    else warn("No source mapping for " + id.displayName)
+                    selectedPublications[id.projectPath].add(edge.resolvedVariant.displayName)
+                }
+                selectedPublications.each { module, names ->
+                    def matches = rows.findAll { row ->
+                        def api = publications[row.task]
+                        row.module == module && api != null && names.any { it == api || it == api + "-published" }
+                    }
+                    if (matches.size() == 1 && names.every { it == publications[matches[0].task] ||
+                            it == publications[matches[0].task] + "-published" }) {
+                        chosen.roots.addAll(matches[0].roots)
+                        chosen.common_roots.addAll(matches[0].common_roots)
+                    } else warn("No unambiguous source mapping for " + module + " (" + names.join(", ") + ")")
                 }
                 chosen.roots = chosen.roots.unique()
+                chosen.common_roots = chosen.common_roots.unique()
                 requireLimit(chosen.roots.size(), 512, "active source roots")
                 def view = incoming.artifactView { cfg ->
                     cfg.componentFilter { !(it instanceof ProjectComponentIdentifier) }

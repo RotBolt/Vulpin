@@ -36,8 +36,20 @@ pub struct Variant {
     pub apk_dir: Option<PathBuf>,
     /// Existing project-relative source directories.
     pub roots: Vec<PathBuf>,
+    /// Kotlin roots from source sets shared with other targets.
+    pub common_roots: Vec<PathBuf>,
     /// Absolute paths to SDK and dependency files.
     pub classpath: Vec<PathBuf>,
+}
+
+impl Variant {
+    pub fn kotlin_scope(&self) -> crate::compiler::Scope {
+        crate::compiler::Scope {
+            roots: self.roots.clone(),
+            common_roots: Some(self.common_roots.clone()),
+            classpath: self.classpath.clone(),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -186,6 +198,7 @@ impl Report {
             if !module.tasks.contains(&row.task)
                 || !seen.insert(row.task.clone())
                 || row.roots.len() > 512
+                || row.common_roots.len() > 512
                 || row.classpath.len() > 2112
             {
                 return Err(err("Invalid Gradle variant"));
@@ -207,6 +220,12 @@ impl Report {
                     row.task
                 ));
             }
+            row.common_roots = row
+                .common_roots
+                .into_iter()
+                .filter_map(|p| relative(root, &p))
+                .filter(|p| row.roots.contains(p))
+                .collect();
             row.classpath
                 .retain(|p| p.is_absolute() && (p.is_file() || p.is_dir()));
             module.variants.push(row.name.clone());
@@ -307,14 +326,35 @@ mod tests {
                     .iter()
                     .any(|r| r.starts_with("shared/src/commonMain"))
             );
+            assert!(
+                active
+                    .common_roots
+                    .iter()
+                    .any(|p| p == Path::new("shared/src/contracts"))
+            );
+            assert!(
+                active
+                    .roots
+                    .iter()
+                    .any(|p| p.starts_with("shared/src/androidMain"))
+            );
+            assert!(
+                !active
+                    .roots
+                    .iter()
+                    .any(|p| p.starts_with("shared/src/jvmMain"))
+            );
+            assert!(
+                model
+                    .variants
+                    .iter()
+                    .any(|v| v.task == ":shared:compileAndroidMain")
+            );
             assert!(active.classpath.iter().any(|p| p.ends_with("android.jar")));
             let path = Path::new("app/src/main/kotlin/org/example/trails/MainActivity.kt");
             let source = p.read(path).unwrap().saved;
             let offset = source.find("trailLabel(trail)").unwrap() + 4;
-            let scope = crate::compiler::Scope {
-                roots: active.roots.clone(),
-                classpath: active.classpath.clone(),
-            };
+            let scope = active.kotlin_scope();
             let res = p
                 .analyze_kotlin::<String>(path, offset, &[], &scope, &cancel)
                 .unwrap();
@@ -331,6 +371,63 @@ mod tests {
                     .iter()
                     .any(|d| d.severity == crate::build::Severity::Error)
             );
+
+            let platform_offset = source.find("line(platformLabel()").unwrap() + 8;
+            let platform = p
+                .analyze_kotlin::<String>(path, platform_offset, &[], &scope, &cancel)
+                .unwrap();
+            eprintln!("Android call: {platform:?}");
+            assert_eq!(platform.inferred.as_deref(), Some("platformLabel: String"));
+            assert!(
+                platform
+                    .definition
+                    .unwrap()
+                    .path
+                    .starts_with("shared/src/androidMain")
+            );
         }
+        let android = p
+            .sync_gradle(Some(":shared:compileAndroidMain"), &cancel, |_| {})
+            .unwrap();
+        let library = &android.variants[android.active.unwrap()];
+        assert_eq!(library.application_id, None);
+        assert!(library.classpath.iter().any(|p| p.ends_with("android.jar")));
+        assert!(library.roots.iter().all(|p| p.starts_with("shared/src")));
+        let model = p
+            .sync_gradle(Some(":shared:compileKotlinJvm"), &cancel, |_| {})
+            .unwrap();
+        let jvm = &model.variants[model.active.unwrap()];
+        assert!(!jvm.classpath.iter().any(|p| p.ends_with("android.jar")));
+        assert!(
+            !jvm.roots
+                .iter()
+                .any(|p| p.starts_with("shared/src/androidMain"))
+        );
+        assert!(
+            jvm.common_roots
+                .iter()
+                .any(|p| p == Path::new("shared/src/contracts"))
+        );
+        let path = Path::new("shared/src/jvmMain/kotlin/trails/Main.kt");
+        let source = p.read(path).unwrap().saved;
+        let analysis = p
+            .analyze_kotlin::<String>(
+                path,
+                source.find("platformLabel").unwrap() + 2,
+                &[],
+                &jvm.kotlin_scope(),
+                &cancel,
+            )
+            .unwrap();
+        eprintln!("JVM call: {analysis:?}");
+        assert_eq!(analysis.inferred.as_deref(), Some("platformLabel: String"));
+        assert!(
+            analysis
+                .definition
+                .unwrap()
+                .path
+                .starts_with("shared/src/jvmMain")
+        );
+        assert!(analysis.diagnostics.is_empty());
     }
 }

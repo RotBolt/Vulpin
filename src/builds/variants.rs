@@ -167,21 +167,37 @@ impl Builds {
                 .when(active, |d| d.bg(ui_color(0x252f3b)))
                 .child(row);
             if active {
-                block = block.child(
-                    div()
-                        .px_3()
-                        .pb_2()
-                        .text_color(ui_color(DIM))
-                        .text_size(px(12.))
-                        .child(
-                            v.roots
-                                .iter()
-                                .take(12)
-                                .map(|p| p.display().to_string())
-                                .collect::<Vec<_>>()
-                                .join("   ·   "),
-                        ),
-                );
+                let paths = |common: bool| {
+                    let mut paths = v
+                        .roots
+                        .iter()
+                        .filter(|p| v.common_roots.contains(p) == common);
+                    let mut shown: Vec<_> = paths
+                        .by_ref()
+                        .take(8)
+                        .map(|p| p.display().to_string())
+                        .collect();
+                    let extra = paths.count();
+                    if extra > 0 {
+                        shown.push(format!("+{extra} more"));
+                    }
+                    shown.join("   ·   ")
+                };
+                for (label, common) in [("Sources", false), ("Common", true)] {
+                    let paths = paths(common);
+                    if !paths.is_empty() {
+                        block = block.child(
+                            div()
+                                .flex()
+                                .gap_2()
+                                .px_3()
+                                .pb_2()
+                                .text_size(px(12.))
+                                .child(div().w(px(78.)).text_color(ui_color(BLUE)).child(label))
+                                .child(div().min_w_0().text_color(ui_color(DIM)).child(paths)),
+                        );
+                    }
+                }
             }
             list = list.child(block);
         }

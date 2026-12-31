@@ -30,6 +30,9 @@ const OUTPUT_BYTES: usize = 2 * 1024 * 1024;
 pub struct Scope {
     /// Project-relative directories. Empty selects the whole project.
     pub roots: Vec<PathBuf>,
+    /// Roots participating as common Kotlin. None uses conventional names for
+    /// inspection outside a synced compilation.
+    pub common_roots: Option<Vec<PathBuf>>,
     /// Absolute binary dependencies read by the compiler frontend.
     pub classpath: Vec<PathBuf>,
 }
@@ -49,6 +52,7 @@ pub struct Analysis {
 }
 
 struct Snapshot {
+    common: bool,
     path: PathBuf,
     text: String,
 }
@@ -107,7 +111,12 @@ impl Project {
         if !relative(active) || active.extension().is_none_or(|ext| ext != "kt") {
             return Err(err("Compiler analysis needs a project .kt file"));
         }
-        if scope.roots.iter().any(|p| !relative(p)) {
+        if scope
+            .roots
+            .iter()
+            .chain(scope.common_roots.iter().flatten())
+            .any(|p| !relative(p))
+        {
             return Err(err("Use project-relative Kotlin source roots"));
         }
         let selected =
@@ -167,7 +176,12 @@ impl Project {
                 remaining = remaining.checked_sub(text.len()).ok_or_else(|| {
                     err("Over 16 MiB of compiler inputs. Choose narrower source roots")
                 })?;
-                Ok(Snapshot { path, text })
+                let common = path.extension().is_some_and(|ext| ext == "kt")
+                    && scope.common_roots.as_ref().map_or_else(
+                        || path.iter().any(|p| p == "commonMain" || p == "commonTest"),
+                        |roots| roots.iter().any(|root| path.starts_with(root)),
+                    );
+                Ok(Snapshot { path, text, common })
             })
             .collect()
     }

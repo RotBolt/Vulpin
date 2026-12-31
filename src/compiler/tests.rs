@@ -3,6 +3,7 @@ use super::*;
 #[test]
 fn remaps_compiler_positions_and_rejects_partial_results() {
     let file = Snapshot {
+        common: false,
         path: "T.kt".into(),
         text: "// 🌊\r\nfun test()".into(),
     };
@@ -29,6 +30,7 @@ fn rejects_invalid_scopes_and_obsolete_work() {
     for dir in ["../outside", "/tmp", "other"] {
         let scope = Scope {
             roots: vec![dir.into()],
+            common_roots: None,
             classpath: vec![],
         };
         assert!(
@@ -130,4 +132,45 @@ fn session_updates_only_changed_sources_and_completes_inferred_receiver() {
     assert!(!refreshed.reused_model);
     assert!(refreshed.diagnostics.is_empty(), "{refreshed:?}");
     assert_eq!(project.read(path).unwrap().saved, source);
+}
+
+#[test]
+fn changing_source_set_roles_invalidates_the_warm_model() {
+    if toolchain().is_err() {
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+    let project = Project::open(root.path()).unwrap();
+    fs::create_dir(root.path().join("contracts")).unwrap();
+    fs::write(
+        root.path().join("contracts/Platform.kt"),
+        "expect fun platform(): String",
+    )
+    .unwrap();
+    let path = Path::new("Main.kt");
+    fs::write(
+        root.path().join(path),
+        "actual fun platform(): String = \"Android\"\nval value = platform()",
+    )
+    .unwrap();
+    let mut scope = Scope::default();
+    let mut session = Session::default();
+    let cancel = AtomicBool::new(false);
+    let initial = session
+        .inspect::<String>(&project, path, 60, &[], &scope, &cancel)
+        .unwrap();
+    assert!(
+        initial
+            .diagnostics
+            .iter()
+            .any(|d| d.severity == Severity::Error)
+    );
+    scope.common_roots = Some(vec!["contracts".into()]);
+    let synced = session
+        .inspect::<String>(&project, path, 60, &[], &scope, &cancel)
+        .unwrap();
+    assert!(!synced.reused_model);
+    assert_eq!(synced.changed_sources, 1);
+    assert!(synced.diagnostics.is_empty(), "{synced:?}");
+    assert_eq!(synced.inferred.as_deref(), Some("platform: String"));
 }

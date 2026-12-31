@@ -27,10 +27,7 @@ impl Studio {
         let scope = self
             .builds
             .active_variant()
-            .map(|v| Scope {
-                roots: v.roots.clone(),
-                classpath: v.classpath.clone(),
-            })
+            .map(strand::sync::Variant::kotlin_scope)
             .unwrap_or_default();
         (self.builds.analysis.session.clone(), scope)
     }
@@ -111,13 +108,7 @@ impl Studio {
                 cx.notify();
                 return;
             }
-            Some(v) => (
-                format!("{} / {}", v.module, v.name),
-                Scope {
-                    roots: v.roots.clone(),
-                    classpath: v.classpath.clone(),
-                },
-            ),
+            Some(v) => (format!("{} / {}", v.module, v.name), v.kotlin_scope()),
             None => (
                 "Project sources · no Gradle classpath".into(),
                 Scope::default(),

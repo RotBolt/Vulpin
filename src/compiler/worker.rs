@@ -145,6 +145,8 @@ impl Worker {
                 fs::create_dir_all(&folder)?;
                 fs::write(&file, snapshot.text.replace("\r\n", "\n"))?;
                 changed += 1;
+            } else if old.is_some_and(|old| old.common != snapshot.common) {
+                changed += 1;
             }
             let name = file
                 .to_str()
@@ -152,11 +154,7 @@ impl Worker {
                 .ok_or_else(|| err("Compiler input needs a single-line UTF-8 file name"))?;
             files.push_str(name);
             files.push('\n');
-            if snapshot
-                .path
-                .iter()
-                .any(|s| s == "commonMain" || s == "commonTest")
-            {
+            if snapshot.common {
                 common.push_str(name);
                 common.push('\n');
             }

@@ -335,6 +335,7 @@ impl GradleModule {
         let mut sources = BTreeSet::new();
         let mut scopes = vec![];
         let mut kmp = false;
+        let mut kmp_android = false;
         for i in 0..tokens.len() {
             let current = &tokens[i..];
             let name = match current {
@@ -395,6 +396,10 @@ impl GradleModule {
                             "android" | "org.jetbrains.kotlin.android" => {
                                 targets.insert("android");
                             }
+                            "com.android.kotlin.multiplatform.library" => {
+                                kmp_android = true;
+                                targets.insert("android");
+                            }
                             x if x.starts_with("com.android.") => {
                                 targets.insert("android");
                             }
@@ -443,7 +448,9 @@ impl GradleModule {
         self.targets
             .extend(targets.iter().copied().map(String::from));
         let mut suggestions = vec!["build", "test", "check", "tasks"];
-        if targets.contains("android") {
+        if kmp_android {
+            suggestions.push("compileAndroidMain");
+        } else if targets.contains("android") {
             types.extend(["debug", "release"]);
             for kind in types {
                 if flavors.is_empty() {
@@ -567,6 +574,28 @@ mod tests {
             assert_eq!(shared.targets, ["iosArm64", "iosSimulatorArm64", "jvm"]);
             assert_eq!(shared.source_sets, ["commonMain", "commonTest"]);
             assert!(shared.tasks.contains(&":lib:shared:jvmTest".into()));
+        });
+    }
+
+    #[test]
+    fn android_kmp_hint_does_not_invent_build_types() {
+        fixture(|p| {
+            fs::write(
+                p.0.join("build.gradle.kts"),
+                r#"plugins {
+                    kotlin("multiplatform")
+                    id("com.android.kotlin.multiplatform.library")
+                }
+                kotlin { jvm(); android { compileSdk = 36 } }
+                "#,
+            )
+            .unwrap();
+            let model = p.discover_gradle().unwrap().unwrap();
+            let root = &model.modules[0];
+            assert_eq!(root.targets, ["android", "jvm"]);
+            assert!(root.variants.is_empty());
+            assert!(root.tasks.iter().any(|task| task == "compileAndroidMain"));
+            assert!(!root.tasks.iter().any(|task| task == "assembleDebug"));
         });
     }
 
