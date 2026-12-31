@@ -162,32 +162,32 @@ impl Patch {
             .line_height(px(23.));
         let index = side.map_or(Some(index), |s| self.split[index][s]);
         let Some(index) = index else {
-            return row.bg(rgb(0x202228));
+            return row.bg(ui_color(0x202228));
         };
         let line = &self.lines[index];
         let (fg, bg, sign, accent) = match line.kind {
             Kind::Header(hunk) => {
                 let active = hunk == current;
                 return row
-                    .bg(rgb(if active { 0x293c58 } else { 0x222e40 }))
+                    .bg(ui_color(if active { 0x293c58 } else { 0x222e40 }))
                     .border_l_2()
-                    .border_color(rgb(if active { BLUE } else { 0x222e40 }))
+                    .border_color(ui_color(if active { BLUE } else { 0x222e40 }))
                     .px_3()
-                    .text_color(rgb(BLUE))
+                    .text_color(ui_color(BLUE))
                     .child(line.text.clone());
             }
             Kind::Metadata => {
                 return row
                     .px_3()
-                    .bg(rgb(PANEL))
-                    .text_color(rgb(DIM))
+                    .bg(ui_color(PANEL))
+                    .text_color(ui_color(DIM))
                     .child(line.text.clone());
             }
             Kind::Added => (GREEN, 0x20382e, "+", 0x316644),
             Kind::Removed => (RED, 0x402a2d, "−", 0x783b44),
             Kind::Context => (INK, BG, " ", BG),
         };
-        row = row.bg(rgb(bg)).text_color(rgb(fg));
+        row = row.bg(ui_color(bg)).text_color(ui_color(fg));
         for (col, number) in line.numbers.iter().enumerate() {
             if side.is_none_or(|s| s == col) {
                 row = row.child(
@@ -197,7 +197,7 @@ impl Patch {
                         .pr_2()
                         .text_right()
                         .text_size(px(12.))
-                        .text_color(rgb(DIM))
+                        .text_color(ui_color(DIM))
                         .child(number.map(|n| n.to_string()).unwrap_or_default()),
                 );
             }
@@ -210,8 +210,8 @@ impl Patch {
                 .child(line.text[..line.mark.start].to_owned())
                 .child(
                     div()
-                        .bg(rgb(accent))
-                        .text_color(rgb(0xffffff))
+                        .bg(ui_color(accent))
+                        .text_color(ui_color(0xffffff))
                         .child(line.text[line.mark.clone()].to_owned()),
                 )
                 .child(line.text[line.mark.end..].to_owned());
@@ -220,7 +220,7 @@ impl Patch {
             d.child(
                 div()
                     .ml_3()
-                    .text_color(rgb(DIM))
+                    .text_color(ui_color(DIM))
                     .child("No newline at end of file"),
             )
         })
@@ -286,7 +286,9 @@ impl Diff {
             .min_w_0()
             .relative()
             .overflow_hidden()
-            .when(side == Some(1), |d| d.border_l_1().border_color(rgb(EDGE)))
+            .when(side == Some(1), |d| {
+                d.border_l_1().border_color(ui_color(EDGE))
+            })
             .child(list)
             .when(side != Some(0), |d| {
                 d.child(Scrollbar::new(&self.scroll).viewport_from_layout())
@@ -303,7 +305,7 @@ impl Diff {
             .py_2()
             .flex_shrink_0()
             .border_b_1()
-            .border_color(rgb(EDGE));
+            .border_color(ui_color(EDGE));
         for (label, split) in [("Unified", false), ("Side by side", true)] {
             tools = tools.child(
                 div()
@@ -314,10 +316,10 @@ impl Diff {
                     .rounded_sm()
                     .cursor_pointer()
                     .when(self.side_by_side == split, |d| {
-                        d.bg(rgb(0x324561)).text_color(rgb(0xc6dbff))
+                        d.bg(ui_color(0x324561)).text_color(ui_color(0xc6dbff))
                     })
                     .when(self.side_by_side != split, |d| {
-                        d.text_color(rgb(DIM)).hover(|d| d.bg(rgb(EDGE)))
+                        d.text_color(ui_color(DIM)).hover(|d| d.bg(ui_color(EDGE)))
                     })
                     .child(label)
                     .on_click(cx.listener(move |s, _, _, cx| {
@@ -334,12 +336,12 @@ impl Diff {
             .child(
                 div()
                     .ml_2()
-                    .text_color(rgb(GREEN))
+                    .text_color(ui_color(GREEN))
                     .child(format!("+{}", self.patch.added)),
             )
             .child(
                 div()
-                    .text_color(rgb(RED))
+                    .text_color(ui_color(RED))
                     .child(format!("−{}", self.patch.removed)),
             )
             .child(div().flex_1());
@@ -355,7 +357,7 @@ impl Diff {
                 if label == "Previous hunk" {
                     tools = tools.child(
                         div()
-                            .text_color(rgb(DIM))
+                            .text_color(ui_color(DIM))
                             .child(format!("{} / {n}", self.current + 1)),
                     );
                 }
@@ -365,7 +367,7 @@ impl Diff {
         if self.patch.lines.is_empty() {
             rows = rows
                 .p_4()
-                .text_color(rgb(DIM))
+                .text_color(ui_color(DIM))
                 .child("No changes in this comparison");
         } else if self.side_by_side {
             rows = rows
@@ -387,10 +389,10 @@ impl Diff {
                     div()
                         .flex()
                         .flex_shrink_0()
-                        .bg(rgb(PANEL))
-                        .text_color(rgb(DIM))
+                        .bg(ui_color(PANEL))
+                        .text_color(ui_color(DIM))
                         .border_b_1()
-                        .border_color(rgb(EDGE))
+                        .border_color(ui_color(EDGE))
                         .children(["Before", "After"].into_iter().map(|label| {
                             div().flex_1().px_3().py_1().text_size(px(12.)).child(label)
                         })),

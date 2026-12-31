@@ -170,26 +170,26 @@ impl Devices {
                 .items_center()
                 .min_h(px(36.))
                 .border_b_1()
-                .border_color(rgb(EDGE))
+                .border_color(ui_color(EDGE))
         };
         let owned = self.owned.as_ref().filter(|e| e.running());
         let app = b
             .active_variant()
             .filter(|v| v.application_id.is_some() && v.apk_dir.is_some());
-        let mut head = row().child(div().text_color(rgb(BLUE)).child("Android"));
+        let mut head = row().child(div().text_color(ui_color(BLUE)).child("Android"));
         if let Some(v) = app {
             head = head
                 .child(div().child(format!("{}  /  {}", v.module, v.name)))
                 .child(
                     div()
-                        .text_color(rgb(DIM))
+                        .text_color(ui_color(DIM))
                         .truncate()
                         .child(v.application_id.clone().unwrap()),
                 );
         } else {
             head = head.child(
                 div()
-                    .text_color(rgb(DIM))
+                    .text_color(ui_color(DIM))
                     .child("Sync an Android application variant before deployment."),
             );
         }
@@ -213,7 +213,7 @@ impl Devices {
         for (i, target) in self.listing.online.iter().enumerate() {
             let launch = target.clone();
             let mut item = row()
-                .child(div().text_color(rgb(SUCCESS)).child("●  Online"))
+                .child(div().text_color(ui_color(SUCCESS)).child("●  Online"))
                 .child(target.serial.clone())
                 .child(div().flex_1());
             if app.is_some() && !b.busy() && !self.busy() {
@@ -225,8 +225,8 @@ impl Devices {
                         .px_3()
                         .py_1()
                         .rounded_sm()
-                        .bg(rgb(0x324561))
-                        .hover(|d| d.bg(rgb(0x405576)))
+                        .bg(ui_color(0x324561))
+                        .hover(|d| d.bg(ui_color(0x405576)))
                         .child("Build & run")
                         .on_click(
                             cx.listener(move |s, _, w, cx| s.launch_android(launch.clone(), w, cx)),
@@ -240,13 +240,15 @@ impl Devices {
             let mut item = row()
                 .child(format!("{}    ·    {}", emu.avd, emu.serial))
                 .child(div().flex_1())
-                .child(div().text_color(rgb(DIM)).child("Read-only session"));
+                .child(div().text_color(ui_color(DIM)).child("Read-only session"));
             if !self.busy() && !b.busy() {
-                item = item.child(action("Stop emulator").text_color(rgb(FAILURE)).on_click(
-                    cx.listener(move |s, _, _, cx| {
-                        s.device_job(DeviceJob::Stop(handle.clone()), cx)
-                    }),
-                ));
+                item = item.child(
+                    action("Stop emulator")
+                        .text_color(ui_color(FAILURE))
+                        .on_click(cx.listener(move |s, _, _, cx| {
+                            s.device_job(DeviceJob::Stop(handle.clone()), cx)
+                        })),
+                );
             }
             panel = panel.child(item);
         } else if !self.busy() {
@@ -258,7 +260,7 @@ impl Devices {
                         .child(div().flex_1())
                         .child(
                             div()
-                                .text_color(rgb(DIM))
+                                .text_color(ui_color(DIM))
                                 .child("Read-only · detached window"),
                         )
                         .child(
@@ -268,9 +270,9 @@ impl Devices {
                                 .px_3()
                                 .py_1()
                                 .rounded_sm()
-                                .bg(rgb(0x324561))
+                                .bg(ui_color(0x324561))
                                 .cursor_pointer()
-                                .hover(|d| d.bg(rgb(0x405576)))
+                                .hover(|d| d.bg(ui_color(0x405576)))
                                 .child("Start emulator")
                                 .on_click(cx.listener(move |s, _, _, cx| {
                                     s.device_job(DeviceJob::Start(name.clone()), cx)

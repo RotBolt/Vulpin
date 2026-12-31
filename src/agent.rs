@@ -480,8 +480,8 @@ impl Agent {
             .flex()
             .flex_col()
             .border_t_1()
-            .border_color(rgb(EDGE))
-            .bg(rgb(PANEL));
+            .border_color(ui_color(EDGE))
+            .bg(ui_color(PANEL));
         let mut header = div()
             .flex()
             .items_center()
@@ -492,7 +492,7 @@ impl Agent {
         if let Some(socket) = &self.endpoint {
             let path = socket.display().to_string();
             header = header
-                .child(div().text_color(rgb(0x99e3b2)).child("●  Local"))
+                .child(div().text_color(ui_color(0x99e3b2)).child("●  Local"))
                 .child(
                     div()
                         .flex_1()
@@ -500,7 +500,7 @@ impl Agent {
                         .truncate()
                         .font_family(panels::MONO)
                         .text_size(px(12.))
-                        .text_color(rgb(DIM))
+                        .text_color(ui_color(DIM))
                         .child(path.clone()),
                 )
                 .child(
@@ -530,10 +530,16 @@ impl Agent {
         } else if self.bridge.is_none() {
             let notice = "Local clients on your account can read this project and unsaved edits.";
             header = header
-                .child(div().flex_1().min_w_0().text_color(rgb(DIM)).child(notice))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_color(ui_color(DIM))
+                        .child(notice),
+                )
                 .child(
                     action("Enable sharing")
-                        .bg(rgb(0x324561))
+                        .bg(ui_color(0x324561))
                         .on_click(cx.listener(|s, _, _, cx| s.share_window(cx))),
                 );
         }
@@ -568,8 +574,8 @@ impl Agent {
                     .flex()
                     .gap_2()
                     .items_center()
-                    .bg(rgb(0x293245))
-                    .child(div().text_color(rgb(BLUE)).child("Proposed edit"))
+                    .bg(ui_color(0x293245))
+                    .child(div().text_color(ui_color(BLUE)).child("Proposed edit"))
                     .child(div().flex_1().min_w_0().truncate().child(format!(
                         "{}   ·   Line {}   ·   Bytes {}–{}",
                         p.source.path.display(),
@@ -582,8 +588,8 @@ impl Agent {
                     ))
                     .child(
                         action("Accept edit")
-                            .bg(rgb(0x24503a))
-                            .text_color(rgb(0xb8f2cf))
+                            .bg(ui_color(0x24503a))
+                            .text_color(ui_color(0xb8f2cf))
                             .on_click(
                                 cx.listener(move |s, _, w, cx| s.decide(&accept_id, true, w, cx)),
                             ),
@@ -602,10 +608,10 @@ impl Agent {
                 let preview = format!("{text:?}");
                 lines = lines.child(
                     div()
-                        .bg(rgb(bg))
+                        .bg(ui_color(bg))
                         .py_1()
                         .px_3()
-                        .text_color(rgb(color))
+                        .text_color(ui_color(color))
                         .whitespace_nowrap()
                         .child(format!("{mark}  {preview}")),
                 );
@@ -625,7 +631,11 @@ impl Agent {
                             .py_1()
                             .flex()
                             .gap_3()
-                            .child(div().text_color(rgb(BLUE)).child(format!("#{sequence}")))
+                            .child(
+                                div()
+                                    .text_color(ui_color(BLUE))
+                                    .child(format!("#{sequence}")),
+                            )
                             .child(div().min_w_0().truncate().child(message.to_string()))
                     })),
             );
@@ -634,7 +644,7 @@ impl Agent {
                 div()
                     .px_3()
                     .pb_2()
-                    .text_color(rgb(if self.notice.starts_with("Stale") {
+                    .text_color(ui_color(if self.notice.starts_with("Stale") {
                         0xecc585
                     } else {
                         DIM

@@ -15,14 +15,14 @@ use std::{
     io,
     ops::Range,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, SystemTime},
 };
 use strand::sync::SyncModel;
 use strand::{
-    build::{BuildEvent, BuildResult, Diagnostic, Severity},
+    build::{BuildEvent, BuildResult, Diagnostic, PreviewSession, Severity},
     gradle::GradleProject,
 };
 
@@ -85,7 +85,7 @@ enum Job {
     Task(String),
     Sync(Option<String>),
     Launch(devices::Launch),
-    Preview(SvgRenderer),
+    Preview(Arc<Mutex<PreviewSession>>, SvgRenderer),
 }
 
 impl Studio {
@@ -195,22 +195,23 @@ impl Studio {
             cx.notify();
             return;
         }
-        self.select(self.active, w, cx);
-        self.invalidate_analysis(cx);
-        let preview = matches!(job, Job::Preview(_));
+        let preview = matches!(job, Job::Preview(..));
         if preview {
-            self.builds.preview.begin(w, cx);
+            self.builds.preview.begin();
+        } else {
+            self.select(self.active, w, cx);
+            self.invalidate_analysis(cx);
         }
         let b = &mut self.builds;
         b.syncing = matches!(job, Job::Sync(_));
         let task = match &job {
             Job::Task(t) => t.clone(),
             Job::Sync(v) => format!("Gradle sync  {}", v.as_deref().unwrap_or_default()),
-            Job::Preview(_) => "Compose preview".to_owned(),
+            Job::Preview(..) => "Compose preview".to_owned(),
             Job::Launch(run) => format!("{}  →  {}", run.task, run.serial()),
         };
         let flag = Arc::new(AtomicBool::new(false));
-        b.page = Page::Output;
+        b.page = if preview { Page::Preview } else { Page::Output };
         b.log.clear();
         b.scroll = UniformListScrollHandle::new();
         b.problems.clear();
@@ -219,13 +220,15 @@ impl Studio {
         b.summary = format!("Running   {task}");
         b.color = BLUE;
         b.cancel = Some(flag.clone());
-        for tab in &self.tabs {
-            tab.state.update(cx, |e, cx| {
-                if let Some(d) = e.diagnostics_mut() {
-                    d.clear();
-                    cx.notify()
-                }
-            });
+        if !preview {
+            for tab in &self.tabs {
+                tab.state.update(cx, |e, cx| {
+                    if let Some(d) = e.diagnostics_mut() {
+                        d.clear();
+                        cx.notify()
+                    }
+                });
+            }
         }
         let p = self.project.clone();
         let (tx, rx) = async_channel::bounded(128);
@@ -253,18 +256,19 @@ impl Studio {
                             })
                     }
                     Job::Launch(run) => run.execute(&p, &flag, emit),
-                    Job::Preview(svg) => {
-                        p.render_compose_preview(&flag, emit)
-                            .and_then(|(result, png)| {
-                                if let Some(png) = png {
-                                    let image = Image::from_bytes(ImageFormat::Png, png)
-                                        .to_image_data(svg)
-                                        .map_err(io::Error::other)?;
-                                    let _ = tx.send_blocking(Message::Frame(image));
-                                }
-                                Ok(result)
-                            })
-                    }
+                    Job::Preview(session, svg) => session
+                        .lock()
+                        .map_err(|_| io::Error::other("Preview session unavailable"))
+                        .and_then(|mut session| session.render(&p, &flag, emit))
+                        .and_then(|(result, png)| {
+                            if let Some(png) = png {
+                                let image = Image::from_bytes(ImageFormat::Png, png)
+                                    .to_image_data(svg)
+                                    .map_err(io::Error::other)?;
+                                let _ = tx.send_blocking(Message::Frame(image));
+                            }
+                            Ok(result)
+                        }),
                 };
                 let _ = tx.send_blocking(Message::Done(result));
             });
@@ -306,11 +310,16 @@ impl Studio {
                                             && pending.is_some();
                                         let rendered = result.as_ref().is_ok_and(|r| r.success)
                                             && frame.is_some();
+                                        let watching = b.page == Page::Preview;
                                         b.finish(result, &task, start);
                                         if preview {
-                                            if rendered && !b.preview.stale {
-                                                b.preview.image = frame.take();
+                                            if watching {
                                                 b.page = Page::Preview;
+                                            }
+                                            if rendered && !b.preview.stale {
+                                                b.preview.replace(frame.take(), w, cx);
+                                            } else {
+                                                b.preview.stale = true;
                                             }
                                             b.preview.status = b.summary.clone();
                                         }
@@ -487,7 +496,7 @@ impl Builds {
             .h(px(42.))
             .flex_shrink_0()
             .px_3()
-            .bg(rgb(PANEL))
+            .bg(ui_color(PANEL))
             .child(div().font_weight(FontWeight::SEMIBOLD).child("Build"));
         for (label, page) in [
             ("Tasks", Page::Project),
@@ -500,7 +509,7 @@ impl Builds {
         ] {
             bar = bar.child(
                 action(label)
-                    .when(self.page == page, |d| d.bg(rgb(0x324561)))
+                    .when(self.page == page, |d| d.bg(ui_color(0x324561)))
                     .on_click(cx.listener(move |s, _, w, cx| {
                         s.open_page(page, w, cx);
                     })),
@@ -509,7 +518,7 @@ impl Builds {
         bar = bar
             .child(
                 div()
-                    .text_color(rgb(if self.problems.is_empty() {
+                    .text_color(ui_color(if self.problems.is_empty() {
                         DIM
                     } else {
                         FAILURE
@@ -528,7 +537,7 @@ impl Builds {
                 } else {
                     "Cancel build"
                 })
-                .text_color(rgb(FAILURE))
+                .text_color(ui_color(FAILURE))
                 .on_click(cx.listener(|s, _, _, cx| s.cancel_build(cx))),
             );
         } else {
@@ -541,14 +550,14 @@ impl Builds {
                     .child(div().min_w_0().w(px(184.)).child(Input::new(input)))
                     .child(
                         action("Run task")
-                            .bg(rgb(0x324561))
+                            .bg(ui_color(0x324561))
                             .on_click(cx.listener(|s, _, w, cx| s.run_build(w, cx))),
                     );
             }
             bar = match self.page {
                 Page::Variants => bar.child(
                     action("Sync Gradle")
-                        .bg(rgb(0x324561))
+                        .bg(ui_color(0x324561))
                         .on_click(cx.listener(|s, _, w, cx| s.sync_project(w, cx))),
                 ),
                 Page::Kotlin => bar
@@ -562,14 +571,23 @@ impl Builds {
                     )
                     .child(
                         action("Inspect at caret")
-                            .bg(rgb(0x324561))
+                            .bg(ui_color(0x324561))
                             .on_click(cx.listener(|s, _, w, cx| s.check_kotlin(w, cx))),
                     ),
-                Page::Preview => bar.child(
-                    action("Render preview")
-                        .bg(rgb(0x324561))
-                        .on_click(cx.listener(|s, _, w, cx| s.render_preview(w, cx))),
-                ),
+                Page::Preview => bar
+                    .child(
+                        action(if self.preview.auto {
+                            "Auto on"
+                        } else {
+                            "Auto off"
+                        })
+                        .on_click(cx.listener(|s, _, _, cx| s.toggle_preview_auto(cx))),
+                    )
+                    .child(
+                        action("Render preview")
+                            .bg(ui_color(0x324561))
+                            .on_click(cx.listener(|s, _, w, cx| s.render_preview(w, cx))),
+                    ),
                 Page::Devices => bar.child(
                     action("Refresh devices")
                         .on_click(cx.listener(|s, _, _, cx| s.refresh_devices(cx))),
@@ -587,9 +605,9 @@ impl Builds {
             .flex_shrink_0()
             .flex()
             .flex_col()
-            .bg(rgb(0x171a20))
+            .bg(ui_color(0x171a20))
             .border_t_1()
-            .border_color(rgb(EDGE))
+            .border_color(ui_color(EDGE))
             .overflow_hidden()
             .child(bar);
         let mut line = div()
@@ -610,18 +628,18 @@ impl Builds {
                 Page::Kotlin => self.analysis.status.clone(),
                 _ => self.variant_label(),
             };
-            line = line.child(div().text_color(rgb(BLUE)).truncate().child(label));
+            line = line.child(div().text_color(ui_color(BLUE)).truncate().child(label));
         } else if self.page == Page::Project {
             line = line.child(
                 div()
-                    .text_color(rgb(BLUE))
+                    .text_color(ui_color(BLUE))
                     .truncate()
                     .child(self.note.clone()),
             );
         } else {
             line = line.child(
                 div()
-                    .text_color(rgb(self.color))
+                    .text_color(ui_color(self.color))
                     .truncate()
                     .child(self.summary.clone()),
             );
@@ -643,7 +661,7 @@ impl Builds {
         }
         line = line.child(
             div()
-                .text_color(rgb(DIM))
+                .text_color(ui_color(DIM))
                 .truncate()
                 .child(match self.page {
                     Page::Kotlin => "Includes unsaved edits",
@@ -663,13 +681,17 @@ impl Builds {
                 let mut list = div().id("gradle-modules").size_full().overflow_y_scroll();
                 if let Some(model) = &self.model {
                     for note in &model.warnings {
-                        list =
-                            list.child(div().px_3().text_color(rgb(FAILURE)).child(note.clone()));
+                        list = list.child(
+                            div()
+                                .px_3()
+                                .text_color(ui_color(FAILURE))
+                                .child(note.clone()),
+                        );
                     }
                     for (i, m) in model.modules.iter().enumerate() {
                         let mut row = div().flex().items_center().gap_2().px_3().h(px(26.)).child(
                             div()
-                                .text_color(rgb(BLUE))
+                                .text_color(ui_color(BLUE))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(if m.path == ":" {
                                     "Root".to_owned()
@@ -690,7 +712,7 @@ impl Builds {
                             div()
                                 .flex_1()
                                 .truncate()
-                                .text_color(rgb(DIM))
+                                .text_color(ui_color(DIM))
                                 .child(details),
                         );
                         if let Some(path) = m.build_file.clone() {
@@ -698,8 +720,8 @@ impl Builds {
                                 div()
                                     .id(("gradle-script", i))
                                     .cursor_pointer()
-                                    .text_color(rgb(DIM))
-                                    .hover(|d| d.text_color(rgb(BLUE)))
+                                    .text_color(ui_color(DIM))
+                                    .hover(|d| d.text_color(ui_color(BLUE)))
                                     .child(name(&path))
                                     .on_click(
                                         cx.listener(move |s, _, w, cx| s.open(path.clone(), w, cx)),
@@ -724,7 +746,7 @@ impl Builds {
                                     .cursor_pointer()
                                     .px_2()
                                     .rounded_sm()
-                                    .hover(|d| d.bg(rgb(EDGE)))
+                                    .hover(|d| d.bg(ui_color(EDGE)))
                                     .child(task.rsplit(':').next().unwrap().to_owned())
                                     .on_click(cx.listener(move |s, _, w, cx| {
                                         if let Some(input) = &s.builds.input
@@ -741,7 +763,7 @@ impl Builds {
                         list = list.child(
                             div()
                                 .border_b_1()
-                                .border_color(rgb(EDGE))
+                                .border_color(ui_color(EDGE))
                                 .child(row)
                                 .child(choices),
                         );
@@ -775,7 +797,7 @@ impl Builds {
                                         .h(px(20.))
                                         .font_family(panels::MONO)
                                         .text_size(px(12.))
-                                        .text_color(rgb(color))
+                                        .text_color(ui_color(color))
                                         .whitespace_nowrap()
                                         .child(line.clone())
                                 })
@@ -807,17 +829,17 @@ impl Builds {
                         div()
                             .id(("problem", i))
                             .cursor_pointer()
-                            .hover(|d| d.bg(rgb(PANEL)))
+                            .hover(|d| d.bg(ui_color(PANEL)))
                             .px_3()
                             .py_1()
                             .child(
                                 div()
                                     .flex()
                                     .gap_3()
-                                    .child(div().text_color(rgb(color)).child(title))
+                                    .child(div().text_color(ui_color(color)).child(title))
                                     .child(div().flex_1().min_w_0().child(d.message.clone())),
                             )
-                            .child(div().pl(px(44.)).text_color(rgb(BLUE)).child(format!(
+                            .child(div().pl(px(44.)).text_color(ui_color(BLUE)).child(format!(
                                 "{}:{}:{}",
                                 d.path.display(),
                                 d.line,
@@ -828,13 +850,18 @@ impl Builds {
                 }
                 body.child(list)
             }
-            _ => body.child(div().px_3().text_color(rgb(DIM)).child(if self.busy() {
-                "Waiting for Gradle…"
-            } else if self.page == Page::Problems {
-                "No file diagnostics"
-            } else {
-                "Select a task from Project tasks or enter its full name."
-            })),
+            _ => body.child(
+                div()
+                    .px_3()
+                    .text_color(ui_color(DIM))
+                    .child(if self.busy() {
+                        "Waiting for Gradle…"
+                    } else if self.page == Page::Problems {
+                        "No file diagnostics"
+                    } else {
+                        "Select a task from Project tasks or enter its full name."
+                    }),
+            ),
         });
         root.child(Panel::Terminal.handle(cx))
     }

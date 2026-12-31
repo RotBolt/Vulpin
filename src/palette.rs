@@ -114,6 +114,12 @@ impl Studio {
             add("File", "Reopen Closed Tab", "Cmd Shift T", Self::reopen);
         }
         add("Git", "Repository History", "", Self::repo_history);
+        add(
+            "Application",
+            "Preferences",
+            "Cmd ,",
+            Self::show_preferences,
+        );
         add("View", "Toggle Terminal", "Option F12", Self::terminal);
         #[cfg(unix)]
         add("Gradle", "Toggle Build", "Cmd 0", Self::toggle_build);
@@ -147,7 +153,7 @@ impl Studio {
             s.open_repository(true, w, cx)
         });
         if !self.tabs.is_empty() {
-            add("File", "Save File", "Cmd S", |s, _, cx| s.save(cx));
+            add("File", "Save File", "Cmd S", |s, w, cx| s.save(w, cx));
             add("File", "Close Tab", "Cmd W", |s, w, cx| {
                 s.close(false, w, cx)
             });
@@ -213,13 +219,13 @@ impl Palette {
                 div()
                     .px_3()
                     .py_2()
-                    .text_color(rgb(DIM))
+                    .text_color(ui_color(DIM))
                     .child("No matching commands")
             });
         div()
             .border_b_1()
-            .border_color(rgb(EDGE))
-            .bg(rgb(PANEL))
+            .border_color(ui_color(EDGE))
+            .bg(ui_color(PANEL))
             .capture_action(cx.listener(|s, _: &base::actions::Cancel, w, cx| {
                 cx.stop_propagation();
                 s.select(s.active, w, cx);
@@ -231,7 +237,7 @@ impl Palette {
                     .items_center()
                     .px_3()
                     .gap_3()
-                    .text_color(rgb(DIM))
+                    .text_color(ui_color(DIM))
                     .text_size(px(12.))
                     .child("↑ ↓  Select")
                     .child("Return  Run")
@@ -283,12 +289,12 @@ impl Entry {
                     .child(
                         div()
                             .w(px(72.))
-                            .text_color(rgb(BLUE))
+                            .text_color(ui_color(BLUE))
                             .text_size(px(12.))
                             .child(group),
                     )
                     .child(div().flex_1().truncate().child(title))
-                    .child(div().text_color(rgb(DIM)).child(keys.clone()))
+                    .child(div().text_color(ui_color(DIM)).child(keys.clone()))
             })
     }
 }

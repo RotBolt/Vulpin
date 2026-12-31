@@ -88,11 +88,16 @@ impl Builds {
         let mut list = div().id("variant-list").size_full().overflow_y_scroll();
         if self.variants.is_empty() {
             return list.child(div().px_3().py_2().child("Sync Gradle evaluates build scripts and may download dependencies."))
-            .child(div().px_3().text_color(rgb(DIM)).child("Select a compilation to scope Kotlin navigation, compiler inspection and Android deployment."));
+            .child(div().px_3().text_color(ui_color(DIM)).child("Select a compilation to scope Kotlin navigation, compiler inspection and Android deployment."));
         }
         if let Some(model) = &self.model {
             for warning in &model.warnings {
-                list = list.child(div().px_3().text_color(rgb(FAILURE)).child(warning.clone()));
+                list = list.child(
+                    div()
+                        .px_3()
+                        .text_color(ui_color(FAILURE))
+                        .child(warning.clone()),
+                );
             }
         }
         let mut indices: Vec<_> = (0..self.variants.len()).collect();
@@ -111,21 +116,21 @@ impl Builds {
                     div()
                         .w(px(104.))
                         .truncate()
-                        .text_color(rgb(DIM))
+                        .text_color(ui_color(DIM))
                         .child(v.module.clone()),
                 )
                 .child(
                     div()
                         .w(px(170.))
                         .truncate()
-                        .text_color(rgb(if active { SUCCESS } else { INK }))
+                        .text_color(ui_color(if active { SUCCESS } else { INK }))
                         .child(v.name.clone()),
                 )
                 .child(
                     div()
                         .flex_1()
                         .truncate()
-                        .text_color(rgb(DIM))
+                        .text_color(ui_color(DIM))
                         .child(v.application_id.clone().unwrap_or_else(|| v.task.clone())),
                 );
             if !self.busy() {
@@ -136,7 +141,7 @@ impl Builds {
                     if v.application_id.is_some() {
                         row = row.child(
                             action("Devices →")
-                                .text_color(rgb(BLUE))
+                                .text_color(ui_color(BLUE))
                                 .on_click(cx.listener(|s, _, w, cx| s.show_devices(w, cx))),
                         );
                     }
@@ -147,8 +152,8 @@ impl Builds {
                             .cursor_pointer()
                             .px_2()
                             .py_1()
-                            .text_color(rgb(BLUE))
-                            .hover(|d| d.bg(rgb(EDGE)))
+                            .text_color(ui_color(BLUE))
+                            .hover(|d| d.bg(ui_color(EDGE)))
                             .child("Select & sync")
                             .on_click(cx.listener(move |s, _, w, cx| {
                                 s.sync_variant(Some(task.clone()), w, cx)
@@ -158,15 +163,15 @@ impl Builds {
             }
             let mut block = div()
                 .border_b_1()
-                .border_color(rgb(EDGE))
-                .when(active, |d| d.bg(rgb(0x252f3b)))
+                .border_color(ui_color(EDGE))
+                .when(active, |d| d.bg(ui_color(0x252f3b)))
                 .child(row);
             if active {
                 block = block.child(
                     div()
                         .px_3()
                         .pb_2()
-                        .text_color(rgb(DIM))
+                        .text_color(ui_color(DIM))
                         .text_size(px(12.))
                         .child(
                             v.roots

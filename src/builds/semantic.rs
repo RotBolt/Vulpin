@@ -250,7 +250,7 @@ impl Inspection {
                 return list.child(
                     div()
                         .py_2()
-                        .text_color(rgb(DIM))
+                        .text_color(ui_color(DIM))
                         .child("Resolving types and declarations in the local Kotlin compiler…"),
                 );
             }
@@ -262,11 +262,11 @@ impl Inspection {
             if let Some(v) = b.active_variant() {
                 list = list.child(
                     div()
-                        .text_color(rgb(DIM))
+                        .text_color(ui_color(DIM))
                         .child(format!("Active compilation   {}  /  {}", v.module, v.name)),
                 );
             } else {
-                list = list.child(div().text_color(rgb(DIM)).child(
+                list = list.child(div().text_color(ui_color(DIM)).child(
                     "Sync Gradle first for Android dependencies and variant-specific sources.",
                 ));
             }
@@ -278,14 +278,14 @@ impl Inspection {
             .items_center()
             .min_h(px(36.))
             .border_b_1()
-            .border_color(rgb(EDGE))
-            .child(div().text_color(rgb(DIM)).child("Inferred type"))
+            .border_color(ui_color(EDGE))
+            .child(div().text_color(ui_color(DIM)).child("Inferred type"))
             .child(
                 div()
                     .font_family(panels::MONO)
                     .flex_1()
                     .truncate()
-                    .text_color(rgb(BLUE))
+                    .text_color(ui_color(BLUE))
                     .child(
                         result
                             .inferred
@@ -296,24 +296,30 @@ impl Inspection {
         if let Some(hit) = result.definition.clone() {
             row = row.child(
                 action("Go to declaration")
-                    .bg(rgb(0x324561))
+                    .bg(ui_color(0x324561))
                     .on_click(cx.listener(move |s, _, w, cx| s.compiler_jump(hit.clone(), w, cx))),
             );
         }
         list = list.child(row);
         if let Some(hit) = &result.definition {
-            list = list.child(div().py_1().text_color(rgb(DIM)).truncate().child(format!(
-                "{}:{}    ·    {}",
-                hit.path.display(),
-                hit.line,
-                hit.preview
-            )));
+            list = list.child(
+                div()
+                    .py_1()
+                    .text_color(ui_color(DIM))
+                    .truncate()
+                    .child(format!(
+                        "{}:{}    ·    {}",
+                        hit.path.display(),
+                        hit.line,
+                        hit.preview
+                    )),
+            );
         }
         if result.diagnostics.is_empty() {
             list = list.child(
                 div()
                     .py_2()
-                    .text_color(rgb(SUCCESS))
+                    .text_color(ui_color(SUCCESS))
                     .child("No compiler diagnostics"),
             );
         }
@@ -331,19 +337,21 @@ impl Inspection {
                         div()
                             .flex()
                             .gap_3()
-                            .child(div().text_color(rgb(color)).child(label))
+                            .child(div().text_color(ui_color(color)).child(label))
                             .child(div().flex_1().min_w_0().child(d.message.clone())),
                     )
-                    .child(div().text_color(rgb(BLUE)).child(format!(
+                    .child(div().text_color(ui_color(BLUE)).child(format!(
                         "{}:{}:{}",
                         d.path.display(),
                         d.line,
                         d.column
                     )))
                     .when_some(location.clone(), |row, hit| {
-                        row.cursor_pointer().hover(|h| h.bg(rgb(PANEL))).on_click(
-                            cx.listener(move |s, _, w, cx| s.compiler_jump(hit.clone(), w, cx)),
-                        )
+                        row.cursor_pointer()
+                            .hover(|h| h.bg(ui_color(PANEL)))
+                            .on_click(
+                                cx.listener(move |s, _, w, cx| s.compiler_jump(hit.clone(), w, cx)),
+                            )
                     }),
             );
         }

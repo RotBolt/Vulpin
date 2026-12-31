@@ -303,9 +303,9 @@ fn primary(label: &'static str) -> impl StatefulInteractiveElement + IntoElement
         .rounded_sm()
         .px_3()
         .py_1()
-        .bg(rgb(BLUE))
-        .text_color(rgb(BG))
-        .hover(|d| d.bg(rgb(0xabc7ff)))
+        .bg(ui_color(BLUE))
+        .text_color(ui_color(BG))
+        .hover(|d| d.bg(ui_color(0xabc7ff)))
         .child(label)
 }
 
@@ -335,8 +335,8 @@ impl Screen {
                 }
             }))
             .text_size(px(13.))
-            .bg(rgb(BG))
-            .text_color(rgb(INK))
+            .bg(ui_color(BG))
+            .text_color(ui_color(INK))
             .child(
                 div()
                     .h(px(48.))
@@ -345,14 +345,18 @@ impl Screen {
                     .items_center()
                     .gap_3()
                     .px_3()
-                    .bg(rgb(PANEL))
+                    .bg(ui_color(PANEL))
                     .child(
                         div()
-                            .text_color(rgb(BLUE))
+                            .text_color(ui_color(BLUE))
                             .font_weight(FontWeight::BOLD)
                             .child("◩  Vulpin"),
                     )
-                    .child(div().text_color(rgb(DIM)).child(name(&studio.project.0)))
+                    .child(
+                        div()
+                            .text_color(ui_color(DIM))
+                            .child(name(&studio.project.0)),
+                    )
                     .child(heading(title))
                     .child(div().flex_1())
                     .when(!self.busy, |d| {
@@ -377,10 +381,10 @@ impl Screen {
         body.child(
             div()
                 .flex_shrink_0()
-                .bg(rgb(PANEL))
+                .bg(ui_color(PANEL))
                 .px_4()
                 .py_2()
-                .text_color(rgb(DIM))
+                .text_color(ui_color(DIM))
                 .child(studio.status.clone()),
         )
     }
@@ -421,15 +425,15 @@ impl Screen {
             diff = diff.child(
                 div()
                     .px_4()
-                    .bg(rgb(bg))
-                    .text_color(rgb(fg))
+                    .bg(ui_color(bg))
+                    .text_color(ui_color(fg))
                     .child(line.to_string()),
             );
         }
         let side = div()
             .w(px(310.))
             .flex_shrink_0()
-            .bg(rgb(PANEL))
+            .bg(ui_color(PANEL))
             .p_4()
             .flex()
             .flex_col()
@@ -437,7 +441,7 @@ impl Screen {
             .child(heading("Staged changes"))
             .child(
                 div()
-                    .text_color(rgb(BLUE))
+                    .text_color(ui_color(BLUE))
                     .child(format!("On {}", plan.branch())),
             )
             .child(
@@ -448,12 +452,20 @@ impl Screen {
                         "{files} {}",
                         if files == 1 { "file" } else { "files" }
                     ))
-                    .child(div().text_color(rgb(0x99e3b2)).child(format!("+{added}")))
-                    .child(div().text_color(rgb(0xffb2a1)).child(format!("−{deleted}"))),
+                    .child(
+                        div()
+                            .text_color(ui_color(0x99e3b2))
+                            .child(format!("+{added}")),
+                    )
+                    .child(
+                        div()
+                            .text_color(ui_color(0xffb2a1))
+                            .child(format!("−{deleted}")),
+                    ),
             )
             .child(
                 div()
-                    .text_color(rgb(DIM))
+                    .text_color(ui_color(DIM))
                     .child(format!("Tree  {}", &plan.tree()[..10])),
             )
             .child(div().mt_2().child("Commit message"))
@@ -481,7 +493,7 @@ impl Screen {
             )
             .child(
                 div()
-                    .text_color(rgb(DIM))
+                    .text_color(ui_color(DIM))
                     .child("Unstaged changes and unsaved edits stay out of this commit."),
             );
         div().flex_1().min_h_0().flex().child(diff).child(side)
@@ -508,32 +520,35 @@ impl Screen {
                 .gap_2()
                 .h(px(40.))
                 .border_b_1()
-                .border_color(rgb(EDGE))
+                .border_color(ui_color(EDGE))
                 .child(div().flex_1().truncate().child(name.clone()));
-            local = local.child(
-                if let Some(tree) = trees.iter().find(|t| t.branch == *branch) {
-                    row.child(div().text_color(rgb(BLUE)).child(if tree.path == *project {
-                        "Current"
+            local =
+                local.child(
+                    if let Some(tree) = trees.iter().find(|t| t.branch == *branch) {
+                        row.child(div().text_color(ui_color(BLUE)).child(
+                            if tree.path == *project {
+                                "Current"
+                            } else {
+                                "In worktree"
+                            },
+                        ))
                     } else {
-                        "In worktree"
-                    }))
-                } else {
-                    row.child(
-                        div()
-                            .id(("switch", i))
-                            .test_support()
-                            .cursor_pointer()
-                            .px_2()
-                            .py_1()
-                            .text_color(rgb(BLUE))
-                            .hover(|d| d.bg(rgb(EDGE)))
-                            .child("Switch")
-                            .on_click(cx.listener(move |s, _, w, cx| {
-                                s.run_git_job(Job::Switch(name.clone(), false), w, cx)
-                            })),
-                    )
-                },
-            );
+                        row.child(
+                            div()
+                                .id(("switch", i))
+                                .test_support()
+                                .cursor_pointer()
+                                .px_2()
+                                .py_1()
+                                .text_color(ui_color(BLUE))
+                                .hover(|d| d.bg(ui_color(EDGE)))
+                                .child("Switch")
+                                .on_click(cx.listener(move |s, _, w, cx| {
+                                    s.run_git_job(Job::Switch(name.clone(), false), w, cx)
+                                })),
+                        )
+                    },
+                );
         }
         let mut linked = div()
             .id("linked-trees")
@@ -550,7 +565,7 @@ impl Screen {
                     .child(tree.branch.clone()),
             );
             if path == *project {
-                row = row.child(div().text_color(rgb(BLUE)).child("This window"));
+                row = row.child(div().text_color(ui_color(BLUE)).child("This window"));
             } else if self.confirm == Some(i) {
                 let checkout = tree.clone();
                 row = row
@@ -571,8 +586,8 @@ impl Screen {
                         .cursor_pointer()
                         .px_2()
                         .py_1()
-                        .text_color(rgb(BLUE))
-                        .hover(|d| d.bg(rgb(EDGE)))
+                        .text_color(ui_color(BLUE))
+                        .hover(|d| d.bg(ui_color(EDGE)))
                         .child("Open window")
                         .on_click(cx.listener(move |s, _, w, cx| {
                             s.run_git_job(Job::Open(path.clone()), w, cx)
@@ -587,8 +602,8 @@ impl Screen {
                             .cursor_pointer()
                             .px_2()
                             .py_1()
-                            .text_color(rgb(0xffb2a1))
-                            .hover(|d| d.bg(rgb(EDGE)))
+                            .text_color(ui_color(0xffb2a1))
+                            .hover(|d| d.bg(ui_color(EDGE)))
                             .child("Remove…")
                             .on_click(cx.listener(move |s, _, _, cx| {
                                 s.repository.as_mut().unwrap().confirm = Some(i);
@@ -602,11 +617,11 @@ impl Screen {
                 div()
                     .py_2()
                     .border_b_1()
-                    .border_color(rgb(EDGE))
+                    .border_color(ui_color(EDGE))
                     .child(row)
                     .child(
                         div()
-                            .text_color(rgb(DIM))
+                            .text_color(ui_color(DIM))
                             .text_size(px(12.))
                             .child(tree.path.display().to_string()),
                     ),
@@ -646,7 +661,7 @@ impl Screen {
         div().flex_1().min_h_0().flex().flex_col().px_5().py_4().gap_3()
             .child(heading("New branch from HEAD"))
             .child(create)
-            .child(div().text_color(rgb(DIM)).child("Create a worktree to open the new branch in a separate window. Local edits stay here."))
+            .child(div().text_color(ui_color(DIM)).child("Create a worktree to open the new branch in a separate window. Local edits stay here."))
             .child(div().flex_1().min_h_0().flex().gap_5().mt_3()
                 .child(div().flex_1().min_w_0().flex().flex_col().gap_2().child(heading(format!("Local branches   {}", count(names.len())))).child(local))
                 .child(div().flex_1().min_w_0().flex().flex_col().gap_2().child(heading(format!("Worktrees   {}", count(trees.len())))).child(linked)))

@@ -108,12 +108,17 @@ impl Studio {
                             .flex()
                             .items_center()
                             .when(self.active == i, |d| {
-                                d.bg(rgb(BG)).border_b_2().border_color(rgb(BLUE))
+                                d.bg(ui_color(BG)).border_b_2().border_color(ui_color(BLUE))
                             })
-                            .hover(|d| d.bg(rgb(EDGE)))
+                            .hover(|d| d.bg(ui_color(EDGE)))
                             .child(div().max_w(px(230.)).truncate().child(label))
                             .when(t.buffer.dirty(), |d| {
-                                d.child(div().text_size(px(11.)).text_color(rgb(BLUE)).child("●"))
+                                d.child(
+                                    div()
+                                        .text_size(px(11.))
+                                        .text_color(ui_color(BLUE))
+                                        .child("●"),
+                                )
                             })
                             .on_mouse_down(
                                 MouseButton::Middle,
@@ -126,7 +131,7 @@ impl Studio {
             );
         div()
             .flex()
-            .bg(rgb(PANEL))
+            .bg(ui_color(PANEL))
             .items_center()
             .h(px(38.))
             .flex_shrink_0()

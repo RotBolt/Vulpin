@@ -325,8 +325,8 @@ impl Resolution {
                                 .h(px(22.))
                                 .min_w(width)
                                 .whitespace_nowrap()
-                                .bg(rgb(bg))
-                                .text_color(rgb(fg))
+                                .bg(ui_color(bg))
+                                .text_color(ui_color(fg))
                                 .font_family(panels::MONO)
                                 .child(
                                     div()
@@ -334,7 +334,7 @@ impl Resolution {
                                         .flex_shrink_0()
                                         .pr_3()
                                         .text_right()
-                                        .text_color(rgb(DIM))
+                                        .text_color(ui_color(DIM))
                                         .child((j + 1).to_string()),
                                 )
                                 .child(text.replace('\t', "    ")),
@@ -352,10 +352,10 @@ impl Resolution {
             .min_h_0()
             .flex()
             .flex_col()
-            .when(i == 1, |d| d.border_l_1().border_color(rgb(EDGE)))
+            .when(i == 1, |d| d.border_l_1().border_color(ui_color(EDGE)))
             .child(
                 div()
-                    .bg(rgb(0x292d35))
+                    .bg(ui_color(0x292d35))
                     .px_3()
                     .py_2()
                     .flex()
@@ -363,13 +363,13 @@ impl Resolution {
                     .gap_3()
                     .child(
                         div()
-                            .text_color(rgb(color))
+                            .text_color(ui_color(color))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(title),
                     )
                     .child(
                         div()
-                            .text_color(rgb(DIM))
+                            .text_color(ui_color(DIM))
                             .child(format!("{} lines", pane.rows.len())),
                     ),
             )
@@ -394,14 +394,14 @@ impl Resolution {
             .px_3()
             .py_2()
             .flex_shrink_0()
-            .bg(rgb(PANEL))
+            .bg(ui_color(PANEL))
             .border_t_1()
-            .border_color(rgb(EDGE));
+            .border_color(ui_color(EDGE));
         let count = self.blocks.len();
         if count > 0 {
             tools = tools.child(
                 div()
-                    .text_color(rgb(AMBER))
+                    .text_color(ui_color(AMBER))
                     .child(format!("Block {} / {count}", self.current + 1)),
             );
             if count > 1 {
@@ -420,14 +420,14 @@ impl Resolution {
                 ("Use theirs", Choice::Theirs, GREEN),
                 ("Use both", Choice::Both, INK),
             ] {
-                tools = tools.child(action(label).text_color(rgb(color)).on_click(cx.listener(
-                    move |s, _, _, cx| {
+                tools = tools.child(action(label).text_color(ui_color(color)).on_click(
+                    cx.listener(move |s, _, _, cx| {
                         if let Some(v) = &mut s.resolution {
                             v.choose(choice);
                             cx.notify();
                         }
-                    },
-                )));
+                    }),
+                ));
             }
         } else {
             let label = if conflicts::has_markers(self.text(2)) {
@@ -435,7 +435,7 @@ impl Resolution {
             } else {
                 "No conflict markers"
             };
-            tools = tools.child(div().text_color(rgb(DIM)).child(label));
+            tools = tools.child(div().text_color(ui_color(DIM)).child(label));
         }
         tools = tools.child(div().flex_1());
         if busy {
@@ -455,14 +455,14 @@ impl Resolution {
             }
             tools = tools.child(
                 action("Open in editor")
-                    .bg(rgb(0x324561))
+                    .bg(ui_color(0x324561))
                     .on_click(cx.listener(|s, _, w, cx| s.use_resolution(false, w, cx))),
             );
             if self.draft.is_none() && !conflicts::has_markers(&self.review.working) {
                 tools = tools.child(
                     action("Stage resolution")
-                        .bg(rgb(0x234a39))
-                        .text_color(rgb(GREEN))
+                        .bg(ui_color(0x234a39))
+                        .text_color(ui_color(GREEN))
                         .on_click(cx.listener(|s, _, w, cx| s.use_resolution(true, w, cx))),
                 );
             }
@@ -472,8 +472,8 @@ impl Resolution {
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(BG))
-            .text_color(rgb(INK))
+            .bg(ui_color(BG))
+            .text_color(ui_color(INK))
             .text_size(px(13.))
             .capture_key_down(cx.listener(|s, e: &KeyDownEvent, w, cx| {
                 if e.keystroke.key == "escape" {
@@ -486,7 +486,7 @@ impl Resolution {
                     .h(px(46.))
                     .flex_shrink_0()
                     .px_3()
-                    .bg(rgb(PANEL))
+                    .bg(ui_color(PANEL))
                     .flex()
                     .items_center()
                     .gap_3()
@@ -505,7 +505,7 @@ impl Resolution {
                         div()
                             .min_w_0()
                             .truncate()
-                            .text_color(rgb(DIM))
+                            .text_color(ui_color(DIM))
                             .child(self.review.path.display().to_string()),
                     ),
             )
@@ -524,11 +524,11 @@ impl Resolution {
                     .h(panels::STATUS_HEIGHT)
                     .flex_shrink_0()
                     .px_3()
-                    .bg(rgb(PANEL))
+                    .bg(ui_color(PANEL))
                     .flex()
                     .items_center()
                     .gap_3()
-                    .text_color(rgb(DIM))
+                    .text_color(ui_color(DIM))
                     .child(
                         div()
                             .min_w_0()

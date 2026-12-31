@@ -220,7 +220,7 @@ fn section(title: &str, count: usize) -> Div {
         .px_3()
         .py_2()
         .flex_shrink_0()
-        .bg(rgb(0x292d35))
+        .bg(ui_color(0x292d35))
         .font_weight(FontWeight::SEMIBOLD)
         .child(format!("{title}    {count}"))
 }
@@ -230,7 +230,7 @@ impl Timeline {
         div()
             .flex_1()
             .p_4()
-            .text_color(rgb(DIM))
+            .text_color(ui_color(DIM))
             .child(self.message.clone())
     }
 
@@ -277,15 +277,15 @@ impl Timeline {
                                         .h_full()
                                         .w(px(334.))
                                         .flex_shrink_0()
-                                        .bg(rgb(if local { 0x352f27 } else { PANEL }))
+                                        .bg(ui_color(if local { 0x352f27 } else { PANEL }))
                                         .border_r_1()
-                                        .border_color(rgb(EDGE))
-                                        .hover(|d| d.bg(rgb(0x324561)))
+                                        .border_color(ui_color(EDGE))
+                                        .hover(|d| d.bg(ui_color(0x324561)))
                                         .child(
                                             div()
                                                 .w(px(72.))
                                                 .font_family(panels::MONO)
-                                                .text_color(rgb(color))
+                                                .text_color(ui_color(color))
                                                 .child(if local {
                                                     "Working".to_string()
                                                 } else {
@@ -299,7 +299,11 @@ impl Timeline {
                                                 .truncate()
                                                 .child(line.author.clone()),
                                         )
-                                        .child(div().text_color(rgb(DIM)).child(line.date.clone())),
+                                        .child(
+                                            div()
+                                                .text_color(ui_color(DIM))
+                                                .child(line.date.clone()),
+                                        ),
                                 )
                                 .child(
                                     div()
@@ -308,13 +312,13 @@ impl Timeline {
                                         .text_right()
                                         .pr_3()
                                         .font_family(panels::MONO)
-                                        .text_color(rgb(DIM))
+                                        .text_color(ui_color(DIM))
                                         .child((i + 1).to_string()),
                                 )
                                 .child(
                                     div()
                                         .font_family(panels::MONO)
-                                        .text_color(rgb(if local { 0xecc585 } else { INK }))
+                                        .text_color(ui_color(if local { 0xecc585 } else { INK }))
                                         .child(text),
                                 ),
                         )
@@ -360,9 +364,9 @@ impl Timeline {
                         .py_2()
                         .cursor_pointer()
                         .border_b_1()
-                        .border_color(rgb(EDGE))
-                        .when(i == self.commit, |d| d.bg(rgb(0x324561)))
-                        .when(i != self.commit, |d| d.hover(|d| d.bg(rgb(EDGE))))
+                        .border_color(ui_color(EDGE))
+                        .when(i == self.commit, |d| d.bg(ui_color(0x324561)))
+                        .when(i != self.commit, |d| d.hover(|d| d.bg(ui_color(EDGE))))
                         .child(div().truncate().child(c.subject.clone()))
                         .child(
                             div()
@@ -370,11 +374,11 @@ impl Timeline {
                                 .gap_2()
                                 .mt_1()
                                 .text_size(px(12.))
-                                .text_color(rgb(DIM))
+                                .text_color(ui_color(DIM))
                                 .child(
                                     div()
                                         .font_family(panels::MONO)
-                                        .text_color(rgb(BLUE))
+                                        .text_color(ui_color(BLUE))
                                         .child(c.oid[..8].to_owned()),
                                 )
                                 .child(div().flex_1().min_w_0().truncate().child(c.author.clone()))
@@ -410,12 +414,12 @@ impl Timeline {
                                 .gap_2()
                                 .items_center()
                                 .cursor_pointer()
-                                .when(i == v.file, |d| d.bg(rgb(0x324561)))
-                                .when(i != v.file, |d| d.hover(|d| d.bg(rgb(EDGE))))
+                                .when(i == v.file, |d| d.bg(ui_color(0x324561)))
+                                .when(i != v.file, |d| d.hover(|d| d.bg(ui_color(EDGE))))
                                 .child(
                                     div()
                                         .font_family(panels::MONO)
-                                        .text_color(rgb(color))
+                                        .text_color(ui_color(color))
                                         .child(f.status.clone()),
                                 )
                                 .child(
@@ -438,9 +442,9 @@ impl Timeline {
             .flex_shrink_0()
             .flex()
             .flex_col()
-            .bg(rgb(PANEL))
+            .bg(ui_color(PANEL))
             .border_r_1()
-            .border_color(rgb(EDGE))
+            .border_color(ui_color(EDGE))
             .child(self.commit_list(cx))
             .child(section("Changed files", self.files.len()))
             .child(
@@ -462,8 +466,8 @@ impl Timeline {
                 div()
                     .px_3()
                     .py_2()
-                    .bg(rgb(PANEL))
-                    .text_color(rgb(INK))
+                    .bg(ui_color(PANEL))
+                    .text_color(ui_color(INK))
                     .truncate()
                     .child(path),
             );
@@ -508,8 +512,8 @@ impl Timeline {
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(BG))
-            .text_color(rgb(INK))
+            .bg(ui_color(BG))
+            .text_color(ui_color(INK))
             .text_size(px(13.))
             .capture_key_down(cx.listener(|s, e: &KeyDownEvent, w, cx| {
                 if e.keystroke.key == "escape" {
@@ -521,7 +525,7 @@ impl Timeline {
                 div()
                     .h(px(46.))
                     .flex_shrink_0()
-                    .bg(rgb(PANEL))
+                    .bg(ui_color(PANEL))
                     .flex()
                     .items_center()
                     .gap_3()
@@ -553,12 +557,12 @@ impl Timeline {
                 div()
                     .h(panels::STATUS_HEIGHT)
                     .flex_shrink_0()
-                    .bg(rgb(PANEL))
+                    .bg(ui_color(PANEL))
                     .px_3()
                     .flex()
                     .items_center()
                     .gap_3()
-                    .text_color(rgb(DIM))
+                    .text_color(ui_color(DIM))
                     .child(div().flex_1().min_w_0().truncate().child(note))
                     .child("Read only    ·    Esc to return"),
             )

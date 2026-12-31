@@ -159,7 +159,7 @@ impl Inspection {
     fn button(&self, label: &'static str, page: Page, cx: &Context<Studio>) -> impl IntoElement {
         action(label)
             .when(self.page == page, |d| {
-                d.bg(rgb(0x324561)).text_color(rgb(BLUE))
+                d.bg(ui_color(0x324561)).text_color(ui_color(BLUE))
             })
             .on_click(cx.listener(move |s, _, _, cx| s.request_patch(page, cx)))
     }
@@ -178,11 +178,11 @@ impl Inspection {
             .px_3()
             .h(px(46.))
             .flex_shrink_0()
-            .bg(rgb(PANEL))
+            .bg(ui_color(PANEL))
             .border_b_1()
-            .border_color(rgb(EDGE))
+            .border_color(ui_color(EDGE))
             .child(action("‹ Back").on_click(cx.listener(|s, _, w, cx| s.leave_inspection(w, cx))))
-            .child(div().text_color(rgb(DIM)).child("/"))
+            .child(div().text_color(ui_color(DIM)).child("/"))
             .child(
                 div()
                     .flex_1()
@@ -222,9 +222,9 @@ impl Inspection {
                         .px_3()
                         .py_3()
                         .border_b_1()
-                        .border_color(rgb(EDGE))
-                        .when(i == selected, |d| d.bg(rgb(0x324561)))
-                        .when(i != selected, |d| d.hover(|d| d.bg(rgb(EDGE))))
+                        .border_color(ui_color(EDGE))
+                        .when(i == selected, |d| d.bg(ui_color(0x324561)))
+                        .when(i != selected, |d| d.hover(|d| d.bg(ui_color(EDGE))))
                         .child(div().truncate().child(entry.subject.clone()))
                         .child(
                             div()
@@ -232,11 +232,11 @@ impl Inspection {
                                 .flex()
                                 .gap_2()
                                 .text_size(px(12.))
-                                .text_color(rgb(DIM))
+                                .text_color(ui_color(DIM))
                                 .child(
                                     div()
                                         .font_family(panels::MONO)
-                                        .text_color(rgb(BLUE))
+                                        .text_color(ui_color(BLUE))
                                         .child(entry.oid[..8].to_owned()),
                                 )
                                 .child(
@@ -258,9 +258,9 @@ impl Inspection {
                     .flex_col()
                     .w(sidebar)
                     .flex_shrink_0()
-                    .bg(rgb(PANEL))
+                    .bg(ui_color(PANEL))
                     .border_r_1()
-                    .border_color(rgb(EDGE))
+                    .border_color(ui_color(EDGE))
                     .child(
                         div()
                             .px_3()
@@ -278,7 +278,7 @@ impl Inspection {
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_color(rgb(DIM))
+                .text_color(ui_color(DIM))
                 .child(self.message.clone()),
         };
         let note = match self.page {
@@ -298,9 +298,9 @@ impl Inspection {
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(BG))
+            .bg(ui_color(BG))
             .text_size(px(13.))
-            .text_color(rgb(INK))
+            .text_color(ui_color(INK))
             .capture_key_down(cx.listener(|s, e: &KeyDownEvent, w, cx| {
                 if e.keystroke.key == "escape" {
                     s.leave_inspection(w, cx);
@@ -313,11 +313,11 @@ impl Inspection {
                 div()
                     .h(panels::STATUS_HEIGHT)
                     .px_3()
-                    .bg(rgb(PANEL))
+                    .bg(ui_color(PANEL))
                     .flex()
                     .items_center()
                     .gap_3()
-                    .text_color(rgb(DIM))
+                    .text_color(ui_color(DIM))
                     .child(div().flex_1().min_w_0().truncate().child(note))
                     .child("Read only    ·    Esc to return"),
             )

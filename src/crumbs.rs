@@ -187,8 +187,10 @@ impl Studio {
                             .py_1()
                             .cursor_pointer()
                             .rounded_sm()
-                            .when(open, |d| d.bg(rgb(0x324561)).text_color(rgb(BLUE)))
-                            .hover(|d| d.bg(rgb(EDGE)).text_color(rgb(INK)))
+                            .when(open, |d| {
+                                d.bg(ui_color(0x324561)).text_color(ui_color(BLUE))
+                            })
+                            .hover(|d| d.bg(ui_color(EDGE)).text_color(ui_color(INK)))
                             .child(label)
                             .on_click(cx.listener(move |s, _, w, cx| {
                                 if open {
@@ -198,7 +200,7 @@ impl Studio {
                                 }
                             })),
                     )
-                    .child(div().px_1().text_color(rgb(0x818b9e)).child("›"))
+                    .child(div().px_1().text_color(ui_color(0x818b9e)).child("›"))
             }));
         let mut bar = div()
             .h(px(30.))
@@ -218,8 +220,8 @@ impl Studio {
                     .py_1()
                     .cursor_pointer()
                     .rounded_sm()
-                    .hover(|d| d.bg(rgb(EDGE)))
-                    .text_color(rgb(INK))
+                    .hover(|d| d.bg(ui_color(EDGE)))
+                    .text_color(ui_color(INK))
                     .child(name(file))
                     .on_click(cx.listener(|s, _, w, cx| s.show_crumbs(w, cx))),
             );
@@ -231,10 +233,10 @@ impl Studio {
         let mut panel = div()
             .flex_shrink_0()
             .text_size(px(12.))
-            .bg(rgb(PANEL))
-            .text_color(rgb(DIM))
+            .bg(ui_color(PANEL))
+            .text_color(ui_color(DIM))
             .border_b_1()
-            .border_color(rgb(EDGE))
+            .border_color(ui_color(EDGE))
             .child(bar);
         let Some(menu) = &self.crumbs else {
             return panel;
@@ -262,18 +264,18 @@ impl Studio {
                                 .gap_2()
                                 .px_3()
                                 .h(px(26.))
-                                .when(i == menu.selected, |d| d.bg(rgb(0x324561)))
-                                .when(i != menu.selected, |d| d.hover(|d| d.bg(rgb(EDGE))))
+                                .when(i == menu.selected, |d| d.bg(ui_color(0x324561)))
+                                .when(i != menu.selected, |d| d.hover(|d| d.bg(ui_color(EDGE))))
                                 .child(
                                     div()
                                         .w(px(14.))
-                                        .text_color(rgb(BLUE))
+                                        .text_color(ui_color(BLUE))
                                         .child(if item.folder { "▸" } else { "·" }),
                                 )
                                 .child(
                                     div()
                                         .truncate()
-                                        .text_color(rgb(INK))
+                                        .text_color(ui_color(INK))
                                         .child(name(&item.path)),
                                 )
                                 .on_click(cx.listener(move |s, _, w, cx| {

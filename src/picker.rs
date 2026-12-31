@@ -209,12 +209,12 @@ impl Picker {
             .flex()
             .items_center()
             .gap_3()
-            .when(i == self.selected, |d| d.bg(rgb(0x324561)))
-            .when(i != self.selected, |d| d.hover(|d| d.bg(rgb(EDGE))))
+            .when(i == self.selected, |d| d.bg(ui_color(0x324561)))
+            .when(i != self.selected, |d| d.hover(|d| d.bg(ui_color(EDGE))))
             .child(div().truncate().child(path))
             .child(
                 div()
-                    .text_color(rgb(DIM))
+                    .text_color(ui_color(DIM))
                     .truncate()
                     .child(hit.preview.clone()),
             )
@@ -232,11 +232,11 @@ impl Picker {
             Mode::Text => "Find in Files",
         };
         let mut panel = div()
-            .bg(rgb(PANEL))
+            .bg(ui_color(PANEL))
             .px_3()
             .py_2()
             .border_b_1()
-            .border_color(rgb(EDGE))
+            .border_color(ui_color(EDGE))
             .flex_shrink_0();
         let mut hint = String::from("Searching…");
         if let Some(r) = &self.results {
@@ -264,7 +264,7 @@ impl Picker {
                 .gap_3()
                 .child(label)
                 .child(div().flex_1().min_w_0().child(Input::new(&self.input)))
-                .child(div().text_color(rgb(DIM)).child(hint))
+                .child(div().text_color(ui_color(DIM)).child(hint))
                 .child(
                     action("Esc").on_click(cx.listener(|s, _, w, cx| s.select(s.active, w, cx))),
                 ),

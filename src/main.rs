@@ -7,6 +7,8 @@ mod crumbs;
 mod diff;
 mod inspect;
 mod palette;
+mod preferences;
+use preferences::ui_color;
 mod panels;
 mod repository;
 mod resolve;
@@ -78,6 +80,7 @@ struct Studio {
     shell: Option<Shell>,
     visible: bool,
     confirm: bool,
+    show_preferences: bool,
     picker: Option<Picker>,
     palette: Option<palette::Palette>,
     split: Option<split::Split>,
@@ -96,6 +99,8 @@ struct Studio {
 impl Studio {
     fn new(project: Project, w: &mut Window, cx: &mut Context<Self>) -> Self {
         repository::register(&project.0, cx);
+        cx.observe_window_appearance(w, |_, _, cx| preferences::system_changed(cx))
+            .detach();
         let me = cx.weak_entity();
         w.on_window_should_close(cx, move |_, cx| {
             me.update(cx, |s, cx| s.can_close(cx)).unwrap_or(true)
@@ -123,6 +128,7 @@ impl Studio {
             shell: None,
             visible: false,
             confirm: false,
+            show_preferences: false,
             picker: None,
             palette: None,
             split: None,
@@ -342,7 +348,7 @@ impl Studio {
         });
         self.select(self.tabs.len() - 1, w, cx)
     }
-    fn save(&mut self, cx: &mut Context<Self>) {
+    fn save(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let Some(t) = self.tabs.get_mut(self.active) else {
             return;
         };
@@ -362,11 +368,16 @@ impl Studio {
         let task = cx
             .background_executor()
             .spawn(async move { save.write(&project) });
-        cx.spawn(async move |me, cx| {
+        cx.spawn_in(w, async move |me, cx| {
             let done = task.await;
-            let _ = me.update(cx, |s, cx| {
+            let _ = me.update_in(cx, |s, w, cx| {
                 if let Some(t) = s.tabs.iter_mut().find(|t| t.buffer.expects(&done)) {
-                    s.status = match t.buffer.finish_save(done) {
+                    let result = t.buffer.finish_save(done);
+                    #[cfg(unix)]
+                    let saved = result.is_ok();
+                    #[cfg(not(unix))]
+                    let _ = w;
+                    s.status = match result {
                         Ok(()) => {
                             if t.buffer.dirty() {
                                 t.buffer.reconcile(&t.state.read(cx).value());
@@ -385,6 +396,10 @@ impl Studio {
                     };
                     if s.changes.visible {
                         s.refresh_changes(cx);
+                    }
+                    #[cfg(unix)]
+                    if saved {
+                        s.preview_saved(w, cx);
                     }
                     cx.notify()
                 }
@@ -582,6 +597,11 @@ impl Studio {
                 eprintln!("vulpin: input_frame_us={}", start.elapsed().as_micros())
             });
         }
+        if command && k.key == "," || self.show_preferences && k.key == "escape" {
+            self.show_preferences(w, cx);
+            cx.stop_propagation();
+            return;
+        }
         if self.crumbs.is_some() && self.crumb_key(k, w, cx) {
             cx.stop_propagation();
             return;
@@ -672,7 +692,7 @@ impl Studio {
                         cx,
                     )
                 }
-                "s" => self.save(cx),
+                "s" => self.save(w, cx),
                 "w" => self.close(false, w, cx),
                 "o" => self.choose(cx),
                 "n" => self.new_file(w, cx),
@@ -697,8 +717,8 @@ fn action(label: &'static str) -> impl StatefulInteractiveElement + IntoElement 
         .py_1()
         .rounded_sm()
         .cursor_pointer()
-        .text_color(rgb(INK))
-        .hover(|d| d.bg(rgb(EDGE)))
+        .text_color(ui_color(INK))
+        .hover(|d| d.bg(ui_color(EDGE)))
         .child(label)
 }
 impl Render for Studio {
@@ -733,7 +753,7 @@ impl Render for Studio {
         let current = self.tabs.get(self.active);
         let sidebar = div()
             .flex_shrink_0()
-            .bg(rgb(PANEL))
+            .bg(ui_color(PANEL))
             .flex()
             .flex_col()
             .child(
@@ -782,11 +802,15 @@ impl Render for Studio {
                             .items_center()
                             .pl(px(12. + 14. * (p.components().count() - 1) as f32))
                             .gap_2()
-                            .when(active, |d| d.bg(rgb(0x324561)))
-                            .hover(|d| d.bg(rgb(0x313945)))
+                            .when(active, |d| d.bg(ui_color(0x324561)))
+                            .hover(|d| d.bg(ui_color(0x313945)))
                             .child(
                                 div()
-                                    .text_color(rgb(if symbol == "K" { 0xcaabff } else { DIM }))
+                                    .text_color(ui_color(if symbol == "K" {
+                                        0xcaabff
+                                    } else {
+                                        DIM
+                                    }))
                                     .child(symbol),
                             )
                             .child(div().truncate().child(name(&p)))
@@ -820,16 +844,16 @@ impl Render for Studio {
             .items_center()
             .px_3()
             .gap_2()
-            .bg(rgb(PANEL))
+            .bg(ui_color(PANEL))
             .border_b_1()
-            .border_color(rgb(EDGE))
+            .border_color(ui_color(EDGE))
             .child(
                 div()
-                    .text_color(rgb(BLUE))
+                    .text_color(ui_color(BLUE))
                     .font_weight(FontWeight::BOLD)
                     .child("◩  Vulpin"),
             )
-            .child(div().text_color(rgb(DIM)).child("/"))
+            .child(div().text_color(ui_color(DIM)).child("/"))
             .child(div().min_w_0().truncate().child(name(&self.project.0)))
             .child(div().flex_1())
             .child(action("Commands").on_click(cx.listener(|s, _, w, cx| s.show_palette(w, cx))))
@@ -843,7 +867,11 @@ impl Render for Studio {
             )
             .child(action("Open project").on_click(cx.listener(|s, _, _, cx| s.choose(cx))))
             .child(action("+ File").on_click(cx.listener(|s, _, w, cx| s.new_file(w, cx))))
-            .child(action("Save").on_click(cx.listener(|s, _, _, cx| s.save(cx))));
+            .child(action("Save").on_click(cx.listener(|s, _, w, cx| s.save(w, cx))))
+            .child(
+                action("Preferences")
+                    .on_click(cx.listener(|s, _, w, cx| s.show_preferences(w, cx))),
+            );
         let tabs = self.tab_strip(cx);
         let mut body = div().flex_1().min_w_0().flex().flex_col().child(tabs);
         if current.is_some() {
@@ -854,16 +882,19 @@ impl Render for Studio {
         } else if let Some(p) = &self.picker {
             body = body.child(p.render(cx));
         }
+        if self.show_preferences {
+            body = body.child(self.preferences_panel(cx));
+        }
         if self.confirm {
             body = body.child(
                 div()
                     .flex()
-                    .bg(rgb(0x503831))
+                    .bg(ui_color(0x503831))
                     .items_center()
                     .gap_2()
                     .px_3()
                     .child("Unsaved changes")
-                    .child(action("Save file").on_click(cx.listener(|s, _, _, cx| s.save(cx))))
+                    .child(action("Save file").on_click(cx.listener(|s, _, w, cx| s.save(w, cx))))
                     .child(
                         action("Discard & close")
                             .on_click(cx.listener(|s, _, w, cx| s.close(true, w, cx))),
@@ -887,7 +918,7 @@ impl Render for Studio {
                 .child(div().text_size(px(22.)).child(name(&self.project.0)))
                 .child(
                     div()
-                        .text_color(rgb(DIM))
+                        .text_color(ui_color(DIM))
                         .child("Select a source file in Project"),
                 )
                 .child(action("Open folder…").on_click(cx.listener(|s, _, _, cx| s.choose(cx))))
@@ -925,12 +956,12 @@ impl Render for Studio {
                     .id("terminal-panel")
                     .relative()
                     .track_focus(&self.term_focus)
-                    .bg(rgb(0x15171c))
+                    .bg(ui_color(0x15171c))
                     .flex_shrink_0()
                     .h(height)
                     .overflow_hidden()
                     .on_click(cx.listener(|s, _, w, cx| s.term_focus.focus(w, cx)))
-                    .child(div().text_color(rgb(BLUE)).px_3().h(px(32.)).line_height(px(32.)).truncate().child(if t.ended {
+                    .child(div().text_color(ui_color(BLUE)).px_3().h(px(32.)).line_height(px(32.)).truncate().child(if t.ended {
                         "Shell exited · toggle Terminal to restart".to_string()
                     } else {
                         format!("Terminal    {cols} × {rows}    ·    Shift + Page Up / Down for history")
@@ -966,8 +997,8 @@ impl Render for Studio {
             .flex()
             .flex_col()
             .text_size(px(13.))
-            .bg(rgb(BG))
-            .text_color(rgb(INK))
+            .bg(ui_color(BG))
+            .text_color(ui_color(INK))
             .child(bar)
             .child(
                 div()
@@ -983,7 +1014,7 @@ impl Render for Studio {
                     .h(panels::STATUS_HEIGHT)
                     .flex_shrink_0()
                     .items_center()
-                    .bg(rgb(PANEL))
+                    .bg(ui_color(PANEL))
                     .px_2()
                     .gap_3()
                     .child(
@@ -1011,7 +1042,7 @@ impl Render for Studio {
                         div()
                             .flex_1()
                             .truncate()
-                            .text_color(rgb(DIM))
+                            .text_color(ui_color(DIM))
                             .child(self.status.clone()),
                     )
                     .child(
@@ -1061,7 +1092,7 @@ fn main() {
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
-            Theme::change(ThemeMode::Dark, None, cx);
+            preferences::init(cx);
             cx.activate(true);
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {

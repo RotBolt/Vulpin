@@ -198,7 +198,7 @@ impl Changes {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_color(rgb(DIM))
+                    .text_color(ui_color(DIM))
                     .child(lines.next().unwrap_or_default().to_string()),
             )
             .child(
@@ -210,14 +210,14 @@ impl Changes {
                     .px_2()
                     .py_1()
                     .rounded_sm()
-                    .hover(|d| d.bg(rgb(EDGE)))
-                    .text_color(rgb(BLUE))
+                    .hover(|d| d.bg(ui_color(EDGE)))
+                    .text_color(ui_color(BLUE))
                     .child(verb)
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.change_index(&selected, Some(patch.clone()), cx)
                     })),
             );
-        div().bg(rgb(BG)).pb_1().child(header).child(
+        div().bg(ui_color(BG)).pb_1().child(header).child(
             div()
                 .id(("patch", index))
                 .overflow_x_scroll()
@@ -235,8 +235,8 @@ impl Changes {
                     };
                     div()
                         .px_2()
-                        .text_color(rgb(fg))
-                        .bg(rgb(bg))
+                        .text_color(ui_color(fg))
+                        .bg(ui_color(bg))
                         .child(line.to_string())
                 })),
         )
@@ -278,8 +278,8 @@ impl Changes {
                     .py_2()
                     .mt_1()
                     .border_t_1()
-                    .border_color(rgb(EDGE))
-                    .text_color(rgb(DIM))
+                    .border_color(ui_color(EDGE))
+                    .text_color(ui_color(DIM))
                     .child(format!("{title}    {}", group.len())),
             );
             for i in group {
@@ -297,11 +297,11 @@ impl Changes {
                     .pl_3()
                     .pr_2()
                     .gap_1()
-                    .hover(|d| d.bg(rgb(EDGE)))
+                    .hover(|d| d.bg(ui_color(EDGE)))
                     .child(
                         div()
                             .font_family(panels::MONO)
-                            .text_color(rgb(color))
+                            .text_color(ui_color(color))
                             .w(px(21.))
                             .flex_shrink_0()
                             .child(code),
@@ -329,7 +329,7 @@ impl Changes {
                             .px_1()
                             .py_1()
                             .rounded_sm()
-                            .hover(|d| d.bg(rgb(BG)))
+                            .hover(|d| d.bg(ui_color(BG)))
                             .child("Diff")
                             .on_click(cx.listener(move |s, _, w, cx| {
                                 s.inspect_file(path.clone(), false, w, cx)
@@ -343,11 +343,11 @@ impl Changes {
                             .test_support()
                             .cursor_pointer()
                             .flex_shrink_0()
-                            .text_color(rgb(if review.is_some() { BLUE } else { INK }))
+                            .text_color(ui_color(if review.is_some() { BLUE } else { INK }))
                             .px_1()
                             .py_1()
                             .rounded_sm()
-                            .hover(|d| d.bg(rgb(BG)))
+                            .hover(|d| d.bg(ui_color(BG)))
                             .child(if review.is_some() { "Hide" } else { "Hunks" })
                             .on_click(cx.listener(move |s, _, _, cx| s.review_hunks(i, cx))),
                     );
@@ -368,8 +368,8 @@ impl Changes {
                             .px_2()
                             .py_1()
                             .rounded_sm()
-                            .hover(|d| d.bg(rgb(BG)))
-                            .text_color(rgb(color))
+                            .hover(|d| d.bg(ui_color(BG)))
+                            .text_color(ui_color(color))
                             .child(verb)
                             .on_click(
                                 cx.listener(move |s, _, _, cx| s.change_index(&selected, None, cx)),
@@ -386,8 +386,8 @@ impl Changes {
                             .px_2()
                             .py_1()
                             .rounded_sm()
-                            .hover(|d| d.bg(rgb(BG)))
-                            .text_color(rgb(color))
+                            .hover(|d| d.bg(ui_color(BG)))
+                            .text_color(ui_color(color))
                             .child("Resolve")
                             .on_click(cx.listener(move |s, _, w, cx| {
                                 s.review_conflict(selected.clone(), w, cx)
@@ -401,7 +401,12 @@ impl Changes {
                     } else {
                         "Read only"
                     };
-                    row = row.child(div().text_color(rgb(DIM)).flex_shrink_0().child(reason));
+                    row = row.child(
+                        div()
+                            .text_color(ui_color(DIM))
+                            .flex_shrink_0()
+                            .child(reason),
+                    );
                 }
                 entries = entries.child(row);
                 if let Some((_, hunks)) = review {
@@ -418,13 +423,13 @@ impl Changes {
             entries = entries.child(
                 div()
                     .px_3()
-                    .text_color(rgb(DIM))
+                    .text_color(ui_color(DIM))
                     .child(format!("Showing 200 of {} paths", self.files.len())),
             );
         }
         div()
             .flex_shrink_0()
-            .bg(rgb(PANEL))
+            .bg(ui_color(PANEL))
             .flex()
             .flex_col()
             .child(
@@ -445,7 +450,7 @@ impl Changes {
                     .px_3()
                     .pb_2()
                     .truncate()
-                    .text_color(rgb(BLUE))
+                    .text_color(ui_color(BLUE))
                     .child(self.label.clone()),
             )
             .child(entries)
@@ -459,7 +464,7 @@ impl Changes {
                         .px_2()
                         .py_2()
                         .border_t_1()
-                        .border_color(rgb(EDGE))
+                        .border_color(ui_color(EDGE))
                         .flex()
                         .flex_wrap()
                         .items_center()

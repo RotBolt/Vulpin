@@ -311,7 +311,7 @@ impl Lookup {
                                 .gap_3()
                                 .child(
                                     div()
-                                        .text_color(rgb(BLUE))
+                                        .text_color(ui_color(BLUE))
                                         .max_w(px(220.))
                                         .truncate()
                                         .child(kind.clone()),
@@ -327,7 +327,7 @@ impl Lookup {
                                     div()
                                         .max_w(relative(0.52))
                                         .truncate()
-                                        .text_color(rgb(DIM))
+                                        .text_color(ui_color(DIM))
                                         .child(path.clone()),
                                 )
                         }),
@@ -335,9 +335,9 @@ impl Lookup {
             }
         }
         div()
-            .bg(rgb(PANEL))
+            .bg(ui_color(PANEL))
             .border_b_1()
-            .border_color(rgb(EDGE))
+            .border_color(ui_color(EDGE))
             .capture_action(cx.listener(|s, _: &base::actions::Cancel, w, cx| {
                 cx.stop_propagation();
                 s.select(s.active, w, cx);
@@ -350,7 +350,9 @@ impl Lookup {
                     .bordered(false)
                     .items(items)
                     .on_confirm(move |index, w, cx| confirm(&index, w, cx))
-                    .empty(move |_, _, _| div().px_3().py_2().text_color(rgb(DIM)).child(empty)),
+                    .empty(move |_, _, _| {
+                        div().px_3().py_2().text_color(ui_color(DIM)).child(empty)
+                    }),
             )
             .child(
                 div()
@@ -359,7 +361,7 @@ impl Lookup {
                     .px_3()
                     .gap_3()
                     .text_size(px(12.))
-                    .text_color(rgb(DIM))
+                    .text_color(ui_color(DIM))
                     .child(div().flex_1().truncate().child(caption))
                     .child(if self.query == Query::Completion {
                         "Return  Insert"
