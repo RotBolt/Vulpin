@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vulpin · Working canvas</title>
+  <link rel="stylesheet" href="working-canvas.css">
+  <script defer src="working-canvas.js"></script>
+</head>
+<body>
+<main class="workbench" aria-label="Vulpin interactive design concept">
+  <header class="top">
+    <div class="identity">
+      <img src="../brand/vulpin/vulpin-icon.png" alt="" width="34" height="34">
+      <div><strong>Vulpin</strong><span>Working canvas · Design prototype</span></div>
+    </div>
+    <div class="top-actions">
+      <button class="glass" data-action="project" aria-expanded="true"><span aria-hidden="true">▥</span> Project</button>
+      <button class="glass" data-action="activity" aria-expanded="true" id="activity-toggle">Activity</button>
+      <button class="glass theme" data-action="theme" id="theme">Light mode</button>
+    </div>
+  </header>
+
+  <div class="canvas" id="canvas">
+    <aside class="files sheet" id="files" aria-label="Project tree">
+      <div class="file-header"><strong>Trails</strong><span>⑂ main</span></div>
+      <div class="tree">
+        <details open><summary>app</summary><button data-action="file" data-file="MainActivity.kt"><i>K</i>MainActivity.kt</button></details>
+        <details open><summary>shared</summary>
+          <details open><summary>src</summary>
+            <details open><summary>commonMain</summary><button data-action="file" data-file="Trail.kt"><i>K</i>Trail.kt</button></details>
+            <details open><summary>commonTest</summary><button data-action="file" data-file="TrailTest.kt"><i>K</i>TrailTest.kt</button></details>
+          </details>
+          <button data-action="file" data-file="build.gradle.kts"><i>K</i>build.gradle.kts</button>
+        </details>
+      </div>
+    </aside>
+
+    <section class="source sheet" aria-label="Code editor" id="source">
+      <div class="source-header">
+        <div id="tabs" class="tabs" aria-label="Open files"></div>
+        <button data-action="save" id="save" class="plain">Save</button>
+      </div>
+      <div class="path" id="path"></div>
+      <div id="editor-body" class="editor-body">
+        <div id="code" class="code" aria-label="Sample Kotlin source"></div>
+        <div id="selection-actions" class="selection-actions glass" aria-label="Selected lines"></div>
+      </div>
+      <div id="source-status" class="source-status"></div>
+    </section>
+
+    <aside class="activity sheet" id="activity" aria-label="Task and activity"></aside>
+
+    <section id="tool-sheet" class="tool-sheet sheet" aria-label="Active tool" hidden></section>
+  </div>
+
+  <footer class="lower">
+    <span class="prototype-note">Sample Trails workspace</span>
+    <nav id="tool-bar" class="tool-bar glass" aria-label="Workspace tools"></nav>
+    <button class="plain reset" data-action="reset">Reset demo</button>
+  </footer>
+  <dialog id="scope" aria-labelledby="scope-title">
+    <form id="scope-form">
+      <div class="dialog-head"><h2 id="scope-title">Delegate a task</h2><button type="button" class="plain" data-action="close-scope">Close</button></div>
+      <label for="instruction">Task</label>
+      <textarea id="instruction" rows="3" required>Fix the unresolved distance property in trailLabel.</textarea>
+      <dl><div><dt>Workspace</dt><dd>Trails · main</dd></div><div><dt>Buffer</dt><dd id="scope-revision">Revision 14</dd></div><div><dt>Agent reads</dt><dd>Trail.kt:5–8 and the latest Build problem</dd></div><div><dt>Agent returns</dt><dd>A patch for your review</dd></div><div><dt>Permission</dt><dd>Read selected context · no shell or network</dd></div></dl>
+      <button class="accent" type="submit">Start sample task <span aria-hidden="true">↗</span></button>
+    </form>
+  </dialog>
+  <p id="live" class="sr-only" aria-live="polite"></p>
+</main>
+</body>
+</html>

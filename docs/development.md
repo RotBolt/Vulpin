@@ -2,6 +2,11 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2027-01-01 · Working canvas proposal
+
+- Started at `dbcda40`. Built an interactive [Working canvas](design/working-canvas.html) proposal around source selection, a scoped handoff, a reviewed patch, and an attached build result. The [design rationale](design/working-canvas.md) traces the control layer and task states to Material 3 Expressive, Liquid Glass, and human–AI interaction guidance.
+- Verified the sample scenario in Chrome, including continuing in Terminal while the agent works, stale-revision rejection, patch application, build and deployment, tool switching, both appearances, and the narrow layout. Captured [editing](design/working-canvas-editing.png) and [review](design/working-canvas-review.png). The prototype uses sample state. The native shell has not adopted this proposal.
+
 ## 2027-01-01 · Workspace tool design proposals
 
 - Started at `f42c62c`. Reviewed JetBrains' Islands design process, short-form design material, and workflow precedents for visible destinations, common component states, and return to source. Documented source access limits and a native comparison plan in the [research notes](design/workspace-research.md).
