@@ -24,14 +24,14 @@ Use a disposable project for initial verification. There is no installer, signin
 
 1. Press Cmd+P and open Partition.kt, or choose **Project** in the header to browse the tree. The sample uses three-way partitioning. Check the line numbers and distinct Kotlin token colors.
 2. Edit and switch tabs. A dot marks a modified tab. Cmd+S saves it. Cmd+W asks before discarding edits. Cmd+N opens New File in the active file's folder, or in the project root when no file is open. Choose a new filename anywhere inside the project. Cmd+O opens another folder in a separate window. Refresh rescans expanded folders. On Linux use Ctrl instead of Cmd.
-3. Open Terminal with Option+F12 or **Tools → Terminal**. Type pwd and git status in a Git project. The shell starts in the project directory. Hide and reopen the terminal to keep the session. Use Shift+Page Up/Down for history. Closing a window ends its shell.
+3. Open Terminal with Option+F12 or **Terminal** in the floating action bar. Type pwd and git status in a Git project. The shell starts in the project directory. Hide and reopen the terminal to keep the session. Use the scroll wheel or Shift+Page Up/Down for scrollback. Closing a window ends its shell.
 4. Edit the same file outside Vulpin, then try to save a different change inside Vulpin. The status bar should report the conflict. Copy out any wanted edits before discarding and reopening.
 
-Project stays on the left as a folder tree. Git, Build, Kotlin, Devices, Preview, and Terminal open in the bottom dock. **Review** opens agent proposals beside the editor.
+Project stays on the left as a folder tree. Git, Build, Kotlin, Devices, Preview, and Terminal share the right-hand work area. The floating action bar outlines the active tool. **Review** opens agent proposals beside the editor.
 
 ## Preferences
 
-Choose **Tools → Preferences**, press **Cmd+,** on macOS, or search for **Preferences** under **Commands**. Choose **System**, **Light**, or **Dark**. The change applies to all Vulpin windows and is saved immediately. The default is Dark.
+Choose **Preferences** in the floating action bar, press **Cmd+,** on macOS, or search for **Preferences** under **Commands**. Set **Appearance** to System, Light, or Dark and choose Graphite, Blueprint, or Iris under **Color scheme**. Both choices apply to all Vulpin windows and save automatically. The default is Dark with Graphite.
 
 On macOS Vulpin stores the choice in `~/Library/Application Support/Vulpin/preferences.json`. To edit it directly, close Vulpin and set `"appearance"` to `"system"`, `"light"`, or `"dark"`. Set `VULPIN_CONFIG_DIR` to an absolute directory before launching to use a separate preferences file.
 
@@ -56,25 +56,25 @@ On macOS Vulpin stores the choice in `~/Library/Application Support/Vulpin/prefe
 | Cmd+E | Filter open tabs by path |
 | Ctrl+Tab | Switch to the last active tab |
 | Cmd+Shift+T | Reopen the most recently closed file from disk |
-| Cmd+1 / Cmd+9 | Toggle the Project / Git sidebar |
-| Cmd+Option+Left / Right | Narrow or widen the visible sidebar |
-| Cmd+Option+Up / Down | Grow or shrink the visible terminal |
+| Cmd+1 / Cmd+9 | Toggle the Project tree or Git tool |
+| Cmd+Option+Left / Right | Resize the active side tool or, when it is closed, the Project tree |
+| Cmd+Option+Up / Down | Resize the tool when it is stacked below the editor |
 
 File and text searches show up to 100 results. Up and Down wrap at the ends. Page Up and Page Down stop at the first or last match. Use a narrower query to refine matches. Search skips generated directories using the same rules as the explorer.
 
-Drag the right edge of Project or Git, or the top of Terminal. Double-click a divider to restore its default size. Each window remembers all three sizes until it closes. The terminal header shows columns × rows. Run `stty size` to check the shell's rows and columns.
+Tools open beside the editor and share one resizable right-hand area. Drag its left edge, or use Cmd+Option+Left/Right. Narrow windows stack tools below the editor, where the top edge and Cmd+Option+Up/Down resize them. Double-click a divider to restore its default. Use **Activity** in the header to review an agent task while a tool is open. The terminal header shows columns × rows. Run `stty size` to check the shell's rows and columns.
 
 ### Kotlin and Gradle
 
-Place the cursor on a name in a Kotlin file or script. **Go to Definition** (Cmd+B) uses K2 in synced Gradle compilations and falls back to a source lookup when K2 cannot find a source declaration. It jumps to a unique result and lists ambiguous matches. **Find Usages** (Option+F7) lists resolved references to the selected callable, including calls and callable references, in the active compilation. If K2 cannot resolve the symbol, the list is labeled **Text matches**. **Project Symbols** and **Complete Identifier** filter as you type. Return opens a location or [inserts a completion](screenshots/member-candidate.jpg). Undo works normally. **Syntax Diagnostics** in Commands checks the active buffer and marks [parser errors](screenshots/kotlin-syntax.jpg). These commands include unsaved edits. Cmd+J uses the installed K2 compiler for public members after a dot in Kotlin source. Sync Gradle to include dependency classes. The source-based commands also cover Kotlin scripts and unqualified identifiers. In **Tools → Kotlin**, enable **Live on** to refresh diagnostics after a pause in editing.
+Place the cursor on a name in a Kotlin file or script. **Go to Definition** (Cmd+B) uses K2 in synced Gradle compilations and falls back to a source lookup when K2 cannot find a source declaration. It jumps to a unique result and lists ambiguous matches. **Find Usages** (Option+F7) lists resolved references to the selected callable, including calls and callable references, in the active compilation. If K2 cannot resolve the symbol, the list is labeled **Text matches**. **Project Symbols** and **Complete Identifier** filter as you type. Return opens a location or [inserts a completion](screenshots/member-candidate.jpg). Undo works normally. **Syntax Diagnostics** in Commands checks the active buffer and marks [parser errors](screenshots/kotlin-syntax.jpg). These commands include unsaved edits. Cmd+J uses the installed K2 compiler for public members after a dot in Kotlin source. Sync Gradle to include dependency classes. The source-based commands also cover Kotlin scripts and unqualified identifiers. In **Kotlin** in the floating action bar, enable **Live on** to refresh diagnostics after a pause in editing.
 
 **Rename Kotlin Function** (Shift+F6) reviews a local or file-private function in its own source file. Enter the new name and review the declaration and reference lines, then choose **Apply rename**. K2 checks the proposed name and bindings before the editor changes the buffer. Save when ready, or use Cmd+Z to undo the entire rename. Sync Gradle first in Gradle projects. Rename requires an error-free compilation and leaves comments and strings alone. Public APIs, type names, compiler-plugin references and cross-compilation rename are outside this workflow.
 
-Open the folder containing Gradle settings. Choose **Tools → Build** or press Cmd+0 to inspect [modules, targets, variants and source sets](screenshots/gradle-discovery.jpg). **Rescan** reads saved settings and build scripts without executing project code. Suggestions come from literal declarations and directories. Dynamic builds may need an explicit task. Select a suggestion or enter one task such as `:app:assembleDebug` or `:shared:jvmTest`. Save edits and choose **Run task**. Use the root `tasks` suggestion for Gradle's own listing.
+Open the folder containing Gradle settings. Choose **Build** in the floating action bar or press Cmd+0 to inspect [modules, targets, variants and source sets](screenshots/gradle-discovery.jpg). **Rescan** reads saved settings and build scripts without executing project code. Suggestions come from literal declarations and directories. Dynamic builds may need an explicit task. Choose a bordered task button to fill the task field, or enter a task such as `:app:assembleDebug` or `:shared:jvmTest`. Save edits and choose **Run task**. Use the root `tasks` suggestion for Gradle's own listing.
 
 **Run tasks only in trusted projects.** Gradle runs project code with your account's permissions and may download tools and dependencies. Vulpin prefers an executable `gradlew` in the project, otherwise it searches for installed Gradle. Supply a compatible JDK and Android SDK as required by your build. Set `JAVA_HOME`, `ANDROID_HOME` and `PATH` when launching the executable from a shell, or configure the SDK in the project's local.properties.
 
-Drag the top of Build to resize it. **Output** streams the latest 1,000 lines and **Copy output** copies that history. **Problems** lists up to 256 file diagnostics. Click a [compiler message](screenshots/gradle-diagnostic.jpg) to select its source. Save and rebuild if the file changed. Hide the panel to keep working or choose **Cancel build** to [stop the task](screenshots/gradle-cancel.jpg). The next run replaces the previous output.
+Use the tool divider to resize Build. **Output** streams the latest 1,000 lines and **Copy output** copies that history. **Problems** lists up to 256 file diagnostics. Click a [compiler message](screenshots/gradle-diagnostic.jpg) to select its source. Save and rebuild if the file changed. Hide the panel to keep working or choose **Cancel build** to [stop the task](screenshots/gradle-cancel.jpg). The next run replaces the previous output.
 
 ### Variant selection, compiler inspection and Android
 
@@ -86,7 +86,7 @@ Device control requires Android SDK Emulator, Platform-Tools and Build-Tools. Se
 
 ### Compose Preview prototype
 
-From a trusted project, choose **Tools → Preview → Render preview**. **Auto on** refreshes after saves while Preview is visible. Use **Open Build** to read **Problems** or **Output**. The [desktop sample](../examples/compose-preview/README.md) compiles the selected saved source in a warm JVM. The [Android sample](../examples/layoutlib-preview/README.md) uses the Layoutlib screenshot engine and reuses Gradle build outputs.
+From a trusted project, choose **Preview** in the floating action bar, then **Render preview**. **Auto on** refreshes after saves while Preview is visible. Use **Open Build** to read **Problems** or **Output**. The [desktop sample](../examples/compose-preview/README.md) compiles the selected saved source in a warm JVM. The [Android sample](../examples/layoutlib-preview/README.md) uses the Layoutlib screenshot engine and reuses Gradle build outputs.
 
 ### Tabs and breadcrumbs
 
@@ -102,7 +102,7 @@ Press Cmd+\ or run **Split Editor** from Commands to edit two different files si
 
 ### Review a file and its history
 
-Run **File Diff** from Commands or choose the diff next to a path in **Tools → Git**. **Unstaged** compares the index with the saved file. **Staged** compares HEAD with the index. Save first to include editor changes. Choose **Unified** or **Side by side** and use **Previous hunk** and **Next hunk** to move between changes. Colored spans mark the changed middle of paired lines.
+Run **File Diff** from Commands or choose the diff next to a path in **Git** in the floating action bar. **Unstaged** compares the index with the saved file. **Staged** compares HEAD with the index. Save first to include editor changes. Choose **Unified** or **Side by side** and use **Previous hunk** and **Next hunk** to move between changes. Colored spans mark the changed middle of paired lines.
 
 Run **File History** from Commands to see up to 100 changes to the file along the first-parent chain. Click a commit to review its patch. Vulpin follows renames detected by Git and compares merges with their first parent. Use **Refresh** after external changes and Escape to return to the editor. Both views are read-only and support UTF-8 text patches up to 128 KiB, 800 lines and 4,096 bytes per line.
 
@@ -167,6 +167,6 @@ The original Linux development build linked and its test suite passed. Tests cov
 ## Current boundaries
 
 - Text files only, UTF-8 up to 8 MiB. Symlinks and common generated directories are omitted. External changes are checked on save, with a remaining race between the final check and rename. Save replaces the file with a sibling temporary file and preserves Unix permissions. Extended metadata and hard-link identity are not retained. No autosave or crash recovery. Do not use this as your only copy.
-- One resizable PTY per window, plain text screen with 1,000 history lines. No full color, terminal selection or IME yet. Narrowing across a wide glyph may keep extra columns to preserve it.
+- One resizable PTY per window with ANSI colors and 1,000 scrollback lines. It uses an installed monospace Nerd Font when available, or the platform monospace font. Terminal selection and IME remain open. Narrowing across a wide glyph may keep extra columns to preserve it.
 - Source lookups use Tree-sitter. Compiler-backed navigation, completion and inspection use version-sensitive K2 internals on demand. K2 supports up to 1,024 source files and 16 MiB. Android variants and Kotlin Multiplatform Android and JVM main compilations are supported on Unix. K2 follows the selected `actual` declaration for platform calls. Generated code, compiler plugins, custom dependency mappings and other KMP targets may be incomplete. Deployment needs one signed, unsplit APK with a launcher. No physical device support. No SDK is bundled. The local adapter supports reviewed single-range edits and searches. It cannot run builds.
 - Model construction time printed on launch excludes first paint. See [Mac measurements and proposed regression checks](performance.md) and [native screenshots](development.md).

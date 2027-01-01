@@ -1,0 +1,17 @@
+build,keystroke,key_to_gpui_frame_us,matched_first_batch
+baseline,1,916,1
+baseline,2,216,1
+baseline,3,1048,1
+baseline,4,1140,1
+baseline,5,409,0
+baseline,6,324,0
+baseline,7,355,0
+baseline,8,185,0
+side_split,1,956,1
+side_split,2,257,1
+side_split,3,1251,1
+side_split,4,1251,1
+side_split,5,7174286,0
+side_split,6,7171266,0
+side_split,7,7163091,0
+side_split,8,7154574,0

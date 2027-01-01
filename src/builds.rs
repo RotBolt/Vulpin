@@ -101,11 +101,18 @@ impl Studio {
             self.changes.visible = false;
             self.agent.visible = false;
             if self.builds.input.is_none() {
-                self.builds.input = Some(cx.new(|cx| {
+                let input = cx.new(|cx| {
                     InputState::new(w, cx)
                         .placeholder("Gradle task")
                         .default_value("build")
-                }));
+                });
+                cx.subscribe(&input, |_, _, event: &InputEvent, cx| {
+                    if matches!(event, InputEvent::Change) {
+                        cx.notify();
+                    }
+                })
+                .detach();
+                self.builds.input = Some(input);
                 self.discover(cx);
             }
         }
@@ -461,6 +468,14 @@ impl Builds {
     pub(super) fn busy(&self) -> bool {
         self.cancel.is_some() || self.analysis.flag.is_some()
     }
+    pub(super) fn active_tool(&self) -> Option<&'static str> {
+        self.visible.then_some(match self.page {
+            Page::Kotlin => "Kotlin",
+            Page::Devices => "Devices",
+            Page::Preview => "Preview",
+            _ => "Build",
+        })
+    }
     pub(super) fn label(&self) -> &'static str {
         if self.busy() {
             "Build  •"
@@ -514,7 +529,6 @@ impl Builds {
 impl Builds {
     pub(super) fn panel(
         &self,
-        height: Pixels,
         devices: &Devices,
         current: Option<&Tab>,
         cx: &Context<Studio>,
@@ -525,22 +539,42 @@ impl Builds {
             Page::Devices => Some("Devices"),
             _ => None,
         };
-        let mut bar = div()
+        let header = div()
             .flex()
             .items_center()
-            .gap_1()
-            .h(px(42.))
+            .justify_between()
+            .gap_2()
             .flex_shrink_0()
+            .min_h(px(36.))
             .px_3()
             .bg(ui_color(PANEL))
+            .border_b_1()
+            .border_color(ui_color(EDGE))
             .child(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(dedicated.unwrap_or("Build")),
+            )
+            .child(
+                workbench::control("hide-build-tool", "Hide")
+                    .on_click(cx.listener(|s, _, w, cx| s.toggle_build(w, cx))),
             );
+        let section = || {
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_1()
+                .px_3()
+                .py_1()
+                .flex_shrink_0()
+                .border_b_1()
+                .border_color(ui_color(EDGE))
+        };
+        let mut pages = section();
         if dedicated.is_some() {
-            bar = bar.child(
-                workbench::control("open-build-from-tool", "Open Build")
+            pages = pages.child(
+                workbench::outlined("open-build-from-tool", "Open Build")
                     .on_click(cx.listener(|s, _, w, cx| s.show_build_tasks(w, cx))),
             );
         } else {
@@ -550,13 +584,22 @@ impl Builds {
                 ("Output", Page::Output),
                 ("Problems", Page::Problems),
             ] {
-                bar = bar.child(
-                    action(label)
-                        .when(self.page == page, |d| d.bg(ui_color(0x324561)))
+                let title = if page == Page::Problems && !self.problems.is_empty() {
+                    format!(
+                        "{label} · {}{}",
+                        self.problems.len(),
+                        if self.omitted > 0 { "+" } else { "" }
+                    )
+                } else {
+                    label.to_owned()
+                };
+                pages = pages.child(
+                    workbench::choice(label, title, self.page == page)
                         .on_click(cx.listener(move |s, _, w, cx| s.open_page(page, w, cx))),
                 );
             }
         }
+        let mut bar = section();
         if self.page == Page::Kotlin
             && let Some(tab) =
                 current.filter(|t| t.buffer.path().extension().is_some_and(|ext| ext == "kt"))
@@ -583,21 +626,6 @@ impl Builds {
                     ),
                 );
         }
-        bar = bar
-            .child(
-                div()
-                    .text_color(ui_color(if self.problems.is_empty() {
-                        DIM
-                    } else {
-                        FAILURE
-                    }))
-                    .child(format!(
-                        "{}{}",
-                        self.problems.len(),
-                        if self.omitted > 0 { "+" } else { "" }
-                    )),
-            )
-            .child(div().flex_1());
         if self.busy() {
             bar = bar.child(
                 action(if self.analysis.flag.is_some() {
@@ -615,10 +643,10 @@ impl Builds {
                 && !self.loading
             {
                 bar = bar
-                    .child(div().min_w_0().w(px(184.)).child(Input::new(input)))
+                    .child(div().text_color(ui_color(DIM)).child("Gradle task"))
+                    .child(div().min_w(px(132.)).flex_1().child(Input::new(input)))
                     .child(
-                        action("Run task")
-                            .bg(ui_color(0x324561))
+                        workbench::choice("Run task", "Run task", true)
                             .on_click(cx.listener(|s, _, w, cx| s.run_build(w, cx))),
                     );
             }
@@ -664,16 +692,16 @@ impl Builds {
                     action("Refresh devices")
                         .on_click(cx.listener(|s, _, _, cx| s.refresh_devices(cx))),
                 ),
-                Page::Project => {
-                    bar.child(action("Rescan").on_click(cx.listener(|s, _, _, cx| s.discover(cx))))
-                }
+                Page::Project => bar.child(
+                    workbench::outlined("rescan-gradle", "Rescan")
+                        .on_click(cx.listener(|s, _, _, cx| s.discover(cx))),
+                ),
                 _ => bar,
             };
         }
-        bar = bar.child(action("Hide").on_click(cx.listener(|s, _, w, cx| s.toggle_build(w, cx))));
         let mut root = div()
             .relative()
-            .h(height)
+            .size_full()
             .flex_shrink_0()
             .flex()
             .flex_col()
@@ -681,6 +709,8 @@ impl Builds {
             .border_t_1()
             .border_color(ui_color(EDGE))
             .overflow_hidden()
+            .child(header)
+            .child(pages)
             .child(bar);
         let mut line = div()
             .h(px(26.))
@@ -750,6 +780,7 @@ impl Builds {
             Page::Devices => body.child(devices.render(self, cx)),
             Page::Kotlin => body.child(self.analysis.render(self, cx)),
             Page::Project => {
+                let selected = self.input.as_ref().map(|input| input.read(cx).value());
                 let mut list = div().id("gradle-modules").size_full().overflow_y_scroll();
                 if let Some(active) = self.active_variant() {
                     let task = active.task.clone();
@@ -826,67 +857,70 @@ impl Builds {
                                 .child(note.clone()),
                         );
                     }
-                    for (i, m) in model.modules.iter().enumerate() {
-                        let mut row = div().flex().items_center().gap_2().px_3().h(px(26.)).child(
-                            div()
-                                .text_color(ui_color(BLUE))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(if m.path == ":" {
-                                    "Root".to_owned()
-                                } else {
-                                    m.path.clone()
-                                }),
-                        );
-                        let details = [
-                            m.targets.join(", "),
-                            m.variants.join(", "),
-                            m.source_sets.join(", "),
-                        ]
-                        .into_iter()
-                        .filter(|s| !s.is_empty())
-                        .collect::<Vec<_>>()
-                        .join("    /    ");
-                        row = row.child(
-                            div()
-                                .flex_1()
-                                .truncate()
-                                .text_color(ui_color(DIM))
-                                .child(details),
-                        );
-                        if let Some(path) = m.build_file.clone() {
-                            row = row.child(
+                    list = list.child(
+                        div()
+                            .px_3()
+                            .pt_2()
+                            .pb_1()
+                            .child(
                                 div()
-                                    .id(("gradle-script", i))
-                                    .cursor_pointer()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child("Module tasks"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.))
                                     .text_color(ui_color(DIM))
-                                    .hover(|d| d.text_color(ui_color(BLUE)))
-                                    .child(name(&path))
-                                    .on_click(
-                                        cx.listener(move |s, _, w, cx| s.open(path.clone(), w, cx)),
-                                    ),
+                                    .child("Choose a task to fill the Gradle task field."),
+                            ),
+                    );
+                    for (i, module) in model.modules.iter().enumerate() {
+                        let title = if module.path == ":" {
+                            "Root project"
+                        } else {
+                            &module.path
+                        };
+                        let mut row = div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(title.to_owned()),
+                            )
+                            .child(div().text_size(px(12.)).text_color(ui_color(DIM)).child(
+                                format!(
+                                    "{} tasks · {} variants",
+                                    module.tasks.len(),
+                                    module.variants.len()
+                                ),
+                            ))
+                            .child(div().flex_1());
+                        if let Some(path) = module.build_file.clone() {
+                            row = row.child(
+                                workbench::outlined(("gradle-script", i), "Open script").on_click(
+                                    cx.listener(move |s, _, w, cx| s.open(path.clone(), w, cx)),
+                                ),
                             );
                         }
-                        let mut choices = div()
-                            .id(("gradle-tasks", i))
-                            .flex()
-                            .items_center()
-                            .px_3()
-                            .gap_2()
-                            .h(px(26.))
-                            .overflow_x_scroll();
-                        for (j, task) in m.tasks.iter().take(16).enumerate() {
+                        let mut choices = div().flex().flex_wrap().gap_1();
+                        for (j, task) in module.tasks.iter().take(16).enumerate() {
                             let selector = task.clone();
+                            let active = selected.as_ref().is_some_and(|value| {
+                                value.trim_start_matches(':') == task.trim_start_matches(':')
+                            });
                             choices = choices.child(
-                                div()
-                                    .id(("task", i * 1024 + j))
-                                    .flex_shrink_0()
-                                    .whitespace_nowrap()
-                                    .cursor_pointer()
-                                    .px_2()
-                                    .rounded_sm()
-                                    .hover(|d| d.bg(ui_color(EDGE)))
-                                    .child(task.rsplit(':').next().unwrap().to_owned())
-                                    .on_click(cx.listener(move |s, _, w, cx| {
+                                workbench::choice(
+                                    ("task", i * 1024 + j),
+                                    task.rsplit(':').next().unwrap_or(task).to_owned(),
+                                    active,
+                                )
+                                .border_color(ui_color(if active { BLUE } else { EDGE }))
+                                .disabled(self.busy())
+                                .on_click(cx.listener(
+                                    move |s, _, w, cx| {
                                         if let Some(input) = &s.builds.input
                                             && !s.builds.busy()
                                         {
@@ -895,13 +929,21 @@ impl Builds {
                                             });
                                             cx.notify();
                                         }
-                                    })),
+                                    },
+                                )),
                             );
                         }
                         list = list.child(
                             div()
-                                .border_b_1()
+                                .mx_3()
+                                .my_1()
+                                .p_2()
+                                .flex()
+                                .flex_col()
+                                .gap_2()
+                                .border_1()
                                 .border_color(ui_color(EDGE))
+                                .rounded_sm()
                                 .child(row)
                                 .child(choices),
                         );
@@ -1001,7 +1043,7 @@ impl Builds {
                     }),
             ),
         });
-        root.child(Panel::Terminal.handle(cx))
+        root
     }
 }
 
@@ -1065,7 +1107,6 @@ mod tests {
         let v = view.unwrap();
         cx.run_until_parked();
         cx.update_window(h.into(), |_, w, cx| {
-            w.click("workbench-tools", cx);
             w.click("tools-build", cx);
         })
         .unwrap();

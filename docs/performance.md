@@ -1,5 +1,21 @@
 # Performance evidence
 
+## Native Side Split in Trails · 2027-01-01
+
+Compared the signed bottom-dock build at `fb1ff60` with the signed Side Split build. Both used the same disposable Trails project, the 255-byte `Trail.kt`, dark Graphite, and the default 1180 × 760 window. Live Kotlin analysis, tools, and the PTY were closed for the matched measurements.
+
+| Metric | Bottom dock | Side Split |
+| --- | ---: | ---: |
+| Idle process-tree RSS, median | 109.188 MiB | 109.562 MiB |
+| Idle root physical footprint, median | 47.313 MiB | 47.782 MiB |
+| Key handler to GPUI callback, median of four matched keys | 0.982 ms | 1.104 ms |
+
+The memory samples used three launches per build, with three samples per launch. Launch order was baseline, Side Split, Side Split, baseline, baseline, Side Split. The process trees each contained one process. Core Graphics registered all windows and reported them offscreen during these samples. This is a matched idle editor comparison with tools closed. [Memory samples](measurements/trails-side-split-memory.csv)
+
+For typing, Computer Use sent the same first four individual keys, `a` through `d`, on the final blank line. Verified the text in both native editors and restored it without writing the file. A later Side Split batch was interrupted by a ScreenCaptureKit failure and its callbacks took about seven seconds. The CSV retains that batch separately. These small samples compare key handling to the GPUI callback. Physical key-to-pixel latency and a matched comparison with both shells running remain open. [Typing samples](measurements/trails-side-split-typing.csv)
+
+Separately, Computer Use exercised a live PTY in Trails, including a drag that changed `stty size` from `49 87` to `49 105`. The output survived switching to Build and back. Verified the final terminal's ANSI and prompt-glyph rendering in both the default and Iris schemes. [PTY resize](screenshots/trails-side-split-pty-resize.jpg) · [ANSI colors](screenshots/trails-side-split-terminal.jpg) · [Iris](screenshots/trails-side-split-iris.jpg)
+
 ## Trails first-paint and typing observation · 2027-01-01
 
 Used Computer Use on this Mac to verify rendered Kotlin text after launching three signed copies of the current build. Each opened the same disposable `Trail.kt`. The first screenshot with the expected blue `package` glyphs returned 2.01–2.08 s after the Computer Use launch request. This is an upper bound covering launch, tool scheduling, and screenshot capture and delivery. The screenshot does not establish the time of first paint. [Rendered editor](screenshots/trails-first-paint-check.jpg)

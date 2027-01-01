@@ -2,6 +2,13 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2027-01-01 · Native Side Split and tool presentation
+
+- Started at `fb1ff60`. The floating action bar now opens Git, Build, Kotlin, Devices, Preview, and the existing PTY in a shared resizable side area. Narrow windows stack the tool below the editor. Activity can open above the tool. The dock outlines the selected destination.
+- Added persisted Graphite, Blueprint, and Iris schemes alongside System, Light, and Dark appearance. Terminal renders ANSI attributes and uses an installed monospace Nerd Font when available. Build distinguishes view tabs, task selection, and execution, with wrapped module task groups.
+- Verified in a disposable Trails checkout using Computer Use. The PTY reported 49 rows and changed from 87 to 105 columns when dragged. Its output survived a switch to Build and back. Confirmed ANSI and prompt icons, Iris and Blueprint, and selection of a Build task independently of running it. [Terminal](screenshots/trails-side-split-terminal.jpg) · [PTY resize](screenshots/trails-side-split-pty-resize.jpg) · [Build](screenshots/trails-side-split-build.jpg) · [Iris](screenshots/trails-side-split-iris.jpg)
+- Formatting, Clippy, 114 tests and the signed release check passed. The first JVM test attempt used Gradle 9.4.1 and exposed an Android Gradle Plugin version error in Output. The task passed offline using Gradle 9.9.2 in the disposable copy.
+
 ## 2027-01-01 · Resizable workspace designs
 
 - Started at `bee65c1`. Replaced three fixed tool treatments with [a bottom split and a side split](design/working-canvas-study.html). Both keep the floating action bar and give tools a bounded work area that resizes directly with a divider. Terminal now draws the prompt in the scrollback region. The native PTY implementation is unchanged.

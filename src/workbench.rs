@@ -17,10 +17,32 @@ pub(crate) fn control(id: impl Into<ElementId>, label: impl Into<SharedString>) 
         .child(label)
 }
 
+pub(crate) fn choice(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    active: bool,
+) -> Button {
+    control(id, label)
+        .border_1()
+        .border_color(rgba(0x00000000))
+        .selected(active)
+        .styles(|styles| {
+            styles.selected(|s| {
+                s.border_color(ui_color(BLUE))
+                    .bg(ui_color(0x324561))
+                    .text_color(ui_color(INK))
+            })
+        })
+}
+
+pub(crate) fn outlined(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Button {
+    control(id, label).border_1().border_color(ui_color(EDGE))
+}
+
 impl Studio {
     pub(super) fn workbench_header(&self, cx: &Context<Self>) -> Div {
         let bar = div()
-            .h(px(44.))
+            .h(panels::HEADER_HEIGHT)
             .flex_shrink_0()
             .flex()
             .items_center()
@@ -51,7 +73,7 @@ impl Studio {
         #[cfg(unix)]
         let bar = bar
             .child(
-                control("workbench-delegate", "Delegate").on_click(cx.listener(|s, _, w, cx| {
+                control("workbench-delegate", "Activity").on_click(cx.listener(|s, _, w, cx| {
                     s.toggle_agent(w, cx);
                 })),
             )
@@ -81,47 +103,37 @@ impl Studio {
                 }
             },
         );
-        let status = div()
+        div()
             .flex()
             .h(panels::STATUS_HEIGHT)
             .flex_shrink_0()
             .items_center()
-            .border_t_1()
-            .border_color(ui_color(EDGE))
-            .bg(ui_color(PANEL))
+            .bg(ui_color(BG))
             .px_2()
             .gap_2()
             .text_size(px(12.))
             .child(
                 div()
                     .flex_1()
+                    .min_w_0()
                     .truncate()
                     .text_color(ui_color(DIM))
                     .child(message),
-            );
-        #[cfg(unix)]
-        let status = status.when(self.builds.label() != "Build", |status| {
-            status.child(
-                control("workbench-build-status", self.builds.label())
-                    .on_click(cx.listener(|s, _, w, cx| s.toggle_build(w, cx))),
             )
-        });
-        status
+            .child(self.tool_shelf(cx))
             .child(
-                div().text_color(ui_color(DIM)).child(
-                    self.tabs
-                        .get(self.active)
-                        .map(|tab| language(tab.buffer.path()))
-                        .unwrap_or(""),
-                ),
-            )
-            .child(
-                control("workbench-tools", "Tools")
-                    .when(self.tools_open, |button| button.bg(ui_color(EDGE)))
-                    .on_click(cx.listener(|s, _, _, cx| {
-                        s.tools_open = !s.tools_open;
-                        cx.notify();
-                    })),
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_right()
+                    .truncate()
+                    .text_color(ui_color(DIM))
+                    .child(
+                        self.tabs
+                            .get(self.active)
+                            .map(|tab| language(tab.buffer.path()))
+                            .unwrap_or(""),
+                    ),
             )
     }
 
@@ -130,56 +142,80 @@ impl Studio {
             .id("workbench-shelf")
             .flex_shrink_0()
             .flex()
-            .flex_wrap()
             .items_center()
             .gap_1()
             .px_2()
             .py_1()
-            .border_t_1()
+            .rounded_full()
+            .border_1()
             .border_color(ui_color(EDGE))
             .bg(ui_color(PANEL))
             .child(
-                control("tools-git", "Git").on_click(cx.listener(|s, _, w, cx| {
-                    s.tools_open = false;
-                    s.toggle_git(w, cx);
-                })),
+                choice("tools-git", "Git", self.changes.visible).on_click(cx.listener(
+                    |s, _, w, cx| {
+                        s.toggle_git(w, cx);
+                    },
+                )),
             )
             .child(
-                control("tools-terminal", "Terminal").on_click(cx.listener(|s, _, w, cx| {
-                    s.tools_open = false;
-                    s.terminal(w, cx);
-                })),
+                choice("tools-terminal", "Terminal", self.visible).on_click(cx.listener(
+                    |s, _, w, cx| {
+                        s.terminal(w, cx);
+                    },
+                )),
             );
         #[cfg(unix)]
         let shelf = shelf
             .child(
-                control("tools-build", "Build").on_click(cx.listener(|s, _, w, cx| {
+                choice(
+                    "tools-build",
+                    self.builds.label(),
+                    self.builds.active_tool() == Some("Build"),
+                )
+                .on_click(cx.listener(|s, _, w, cx| {
                     s.show_build_tasks(w, cx);
                 })),
             )
             .child(
-                control("tools-kotlin", "Kotlin").on_click(cx.listener(|s, _, w, cx| {
+                choice(
+                    "tools-kotlin",
+                    "Kotlin",
+                    self.builds.active_tool() == Some("Kotlin"),
+                )
+                .on_click(cx.listener(|s, _, w, cx| {
                     s.show_kotlin_tools(w, cx);
                 })),
             )
             .child(
-                control("tools-devices", "Devices").on_click(cx.listener(|s, _, w, cx| {
+                choice(
+                    "tools-devices",
+                    "Devices",
+                    self.builds.active_tool() == Some("Devices"),
+                )
+                .on_click(cx.listener(|s, _, w, cx| {
                     s.show_devices(w, cx);
                 })),
             )
             .child(
-                control("tools-preview", "Preview").on_click(cx.listener(|s, _, w, cx| {
+                choice(
+                    "tools-preview",
+                    "Preview",
+                    self.builds.active_tool() == Some("Preview"),
+                )
+                .on_click(cx.listener(|s, _, w, cx| {
                     s.show_preview(w, cx);
                 })),
             );
         shelf.child(
-            control("tools-preferences", "Preferences").on_click(cx.listener(|s, _, w, cx| {
-                s.show_preferences(w, cx);
-            })),
+            choice("tools-preferences", "Preferences", self.show_preferences).on_click(
+                cx.listener(|s, _, w, cx| {
+                    s.show_preferences(w, cx);
+                }),
+            ),
         )
     }
 
-    pub(super) fn bottom_visible(&self) -> bool {
+    pub(super) fn tool_visible(&self) -> bool {
         #[cfg(unix)]
         if self.builds.visible {
             return true;
@@ -187,9 +223,26 @@ impl Studio {
         self.changes.visible || self.visible
     }
 
+    pub(super) fn project_width(&self, viewport: Size<Pixels>) -> Pixels {
+        if self.show_project {
+            self.panels.extent(Panel::Project, viewport)
+        } else {
+            px(0.)
+        }
+    }
+
+    pub(super) fn tool_width(&self, viewport: Size<Pixels>, sidebar: Pixels) -> Pixels {
+        let available = size(viewport.width - sidebar, viewport.height);
+        if !self.tool_visible() || available.width < px(640.) {
+            px(0.)
+        } else {
+            self.panels.extent(Panel::Tool, available)
+        }
+    }
+
     #[cfg(unix)]
     pub(super) fn review_width(&self, viewport: Size<Pixels>, sidebar: Pixels) -> Pixels {
-        if !self.agent.visible || self.builds.visible || self.visible {
+        if !self.agent.visible || self.tool_visible() {
             return px(0.);
         }
         let available = size(viewport.width - sidebar, viewport.height);

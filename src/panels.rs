@@ -1,11 +1,12 @@
 use super::Studio;
 use gpui_kit::component::resizable::{HandleEdge, resize_handle};
 use gpui_kit::{
-    App, Axis, Context, DragMoveEvent, Empty, MouseButton, MouseUpEvent, Pixels, Point, Size,
-    Window, base::InteractiveElementExt, font, prelude::*, px,
+    App, Axis, Context, DragMoveEvent, Empty, MouseButton, MouseUpEvent, Pixels, Point,
+    SharedString, Size, Window, base::InteractiveElementExt, font, prelude::*, px,
 };
 
-pub(super) const STATUS_HEIGHT: Pixels = px(32.);
+pub(super) const HEADER_HEIGHT: Pixels = px(44.);
+pub(super) const STATUS_HEIGHT: Pixels = px(44.);
 pub(super) const MONO: &str = if cfg!(target_os = "macos") {
     "Menlo"
 } else {
@@ -17,8 +18,8 @@ pub(super) const FONT: Pixels = px(13.);
 #[derive(Clone, Copy)]
 pub(super) enum Panel {
     Project,
-    Git,
-    Terminal,
+    Tool,
+    ToolStack,
     Split,
     Review,
 }
@@ -33,8 +34,8 @@ impl Panel {
     pub(super) fn handle(self, cx: &Context<Studio>) -> impl IntoElement {
         let (id, axis, edge) = match self {
             Self::Project => ("sidebar-edge", Axis::Horizontal, HandleEdge::Trailing),
-            Self::Git => ("git-edge", Axis::Vertical, HandleEdge::Leading),
-            Self::Terminal => ("terminal-edge", Axis::Vertical, HandleEdge::Leading),
+            Self::Tool => ("tool-edge", Axis::Horizontal, HandleEdge::Leading),
+            Self::ToolStack => ("tool-stack-edge", Axis::Vertical, HandleEdge::Leading),
             Self::Split => ("split-edge", Axis::Horizontal, HandleEdge::Trailing),
             Self::Review => ("review-edge", Axis::Horizontal, HandleEdge::Leading),
         };
@@ -59,8 +60,8 @@ impl Panel {
 pub(super) struct Panels {
     grab: Option<(Panel, Point<Pixels>)>,
     project: Pixels,
-    git: Pixels,
-    terminal: Pixels,
+    tool: Pixels,
+    tool_stack: Pixels,
     split: Pixels,
     review: Pixels,
 }
@@ -70,8 +71,8 @@ impl Default for Panels {
         Self {
             grab: None,
             project: px(238.),
-            git: px(248.),
-            terminal: px(228.),
+            tool: px(0.),
+            tool_stack: px(248.),
             split: px(0.),
             review: px(390.),
         }
@@ -82,8 +83,8 @@ impl Panels {
     fn preferred(&self, panel: Panel) -> Pixels {
         match panel {
             Panel::Project => self.project,
-            Panel::Git => self.git,
-            Panel::Terminal => self.terminal,
+            Panel::Tool => self.tool,
+            Panel::ToolStack => self.tool_stack,
             Panel::Split => self.split,
             Panel::Review => self.review,
         }
@@ -92,8 +93,8 @@ impl Panels {
     fn set(&mut self, panel: Panel, value: Pixels) {
         match panel {
             Panel::Project => self.project = value,
-            Panel::Git => self.git = value,
-            Panel::Terminal => self.terminal = value,
+            Panel::Tool => self.tool = value,
+            Panel::ToolStack => self.tool_stack = value,
             Panel::Split => self.split = value,
             Panel::Review => self.review = value,
         }
@@ -113,9 +114,20 @@ impl Panels {
                 };
             }
             Panel::Project => (px(156.), viewport.width - px(320.)),
-            Panel::Git => (px(112.), viewport.height - STATUS_HEIGHT - px(210.)),
+            Panel::Tool => {
+                let min = px(280.).min(viewport.width * 0.5);
+                let desired = if value == px(0.) {
+                    viewport.width * 0.48
+                } else {
+                    value
+                };
+                return desired.max(min).min(viewport.width - min);
+            }
             Panel::Review => (px(302.), viewport.width - px(426.)),
-            Panel::Terminal => (px(100.), viewport.height - STATUS_HEIGHT - px(210.)),
+            Panel::ToolStack => (
+                px(130.),
+                viewport.height - HEADER_HEIGHT - STATUS_HEIGHT - px(118.),
+            ),
         };
         value.max(min).min(max.max(px(0.)))
     }
@@ -137,13 +149,20 @@ impl Studio {
     }
 
     pub(super) fn step_panel(&mut self, key: &str, w: &Window, cx: &mut Context<Self>) {
-        let panel = match key {
-            "up" | "down" if self.changes.visible => Panel::Git,
-            "up" | "down" => Panel::Terminal,
-            _ => Panel::Project,
+        let mut viewport = w.viewport_size();
+        let sidebar = self.project_width(viewport);
+        let panel = if matches!(key, "up" | "down") {
+            Panel::ToolStack
+        } else if self.tool_width(viewport, sidebar) > px(0.) {
+            viewport.width -= sidebar;
+            Panel::Tool
+        } else {
+            Panel::Project
         };
-        let viewport = w.viewport_size();
-        let delta = if matches!(key, "up" | "right") {
+        let delta = if match panel {
+            Panel::Tool => key == "left",
+            _ => matches!(key, "up" | "right"),
+        } {
             px(32.)
         } else {
             px(-32.)
@@ -185,7 +204,7 @@ impl Studio {
                 let review = self.review_width(view, sidebar);
                 #[cfg(not(unix))]
                 let review = px(0.);
-                view.width -= sidebar + review;
+                view.width -= sidebar + review + self.tool_width(view, sidebar);
                 pointer.x - sidebar
             }
             Panel::Review => {
@@ -194,16 +213,21 @@ impl Studio {
                 extent
             }
             Panel::Project => pointer.x,
-            Panel::Git | Panel::Terminal => view.height - STATUS_HEIGHT - pointer.y,
+            Panel::Tool => {
+                let extent = view.width - pointer.x;
+                view.width -= sidebar();
+                extent
+            }
+            Panel::ToolStack => view.height - STATUS_HEIGHT - pointer.y,
         };
         self.panels.set(panel, Panels::bounded(panel, size, view));
         cx.notify();
     }
 }
 
-pub(super) fn grid(width: Pixels, height: Pixels, cx: &App) -> (u16, u16) {
+pub(super) fn grid(width: Pixels, height: Pixels, family: SharedString, cx: &App) -> (u16, u16) {
     let fonts = cx.text_system();
-    let font_id = fonts.resolve_font(&font(MONO));
+    let font_id = fonts.resolve_font(&font(family));
     let cell = fonts
         .advance(font_id, FONT, '0')
         .map_or(px(8.), |s| s.width)
@@ -227,8 +251,11 @@ fn smaller_windows_preserve_preferences_and_editor_space() {
         Panels::bounded(Panel::Split, px(210.), size(px(320.), px(500.))),
         px(160.)
     );
-    assert_eq!(panels.extent(Panel::Git, small), px(158.));
-    assert_eq!(panels.extent(Panel::Terminal, small), px(158.));
+    assert_eq!(panels.extent(Panel::ToolStack, small), px(194.));
+    assert_eq!(
+        Panels::bounded(Panel::Tool, px(640.), size(px(750.), px(600.))),
+        px(470.)
+    );
     assert_eq!(
         panels.extent(Panel::Review, size(px(728.), px(600.))),
         px(302.)
@@ -238,7 +265,7 @@ fn smaller_windows_preserve_preferences_and_editor_space() {
         px(390.)
     );
     assert_eq!(
-        panels.extent(Panel::Git, size(px(900.), px(730.))),
+        panels.extent(Panel::ToolStack, size(px(900.), px(730.))),
         px(248.)
     );
 }

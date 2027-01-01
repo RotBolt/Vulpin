@@ -150,8 +150,6 @@ impl Studio {
     pub(super) fn show_agent(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.select(self.active, w, cx);
         self.agent.visible = true;
-        self.builds.visible = false;
-        self.visible = false;
         self.review_focus.focus(w, cx);
         cx.notify();
     }

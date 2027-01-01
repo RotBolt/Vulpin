@@ -28,7 +28,6 @@ impl Studio {
                 self.reveal_in_project(&path, cx);
             }
         }
-        self.tools_open = false;
         cx.notify();
     }
 
@@ -45,13 +44,13 @@ impl Studio {
     }
 
     pub(super) fn toggle_git(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        self.tools_open = false;
         self.changes.visible = !self.changes.visible;
         if self.changes.visible {
             self.visible = false;
             #[cfg(unix)]
             {
                 self.builds.visible = false;
+                self.agent.visible = false;
             }
             self.refresh_changes(cx);
         }
@@ -471,7 +470,9 @@ impl Changes {
             })
             .cloned();
         let header = div()
-            .h(px(38.))
+            .min_h(px(38.))
+            .py_1()
+            .flex_wrap()
             .flex_shrink_0()
             .px_3()
             .flex()
@@ -514,6 +515,7 @@ impl Changes {
             .child(action("Hide").on_click(cx.listener(|s, _, w, cx| s.toggle_git(w, cx))));
         div()
             .flex_shrink_0()
+            .size_full()
             .min_h_0()
             .bg(ui_color(PANEL))
             .flex()

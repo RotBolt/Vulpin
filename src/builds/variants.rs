@@ -12,7 +12,6 @@ impl Studio {
     }
 
     pub(super) fn open_page(&mut self, page: Page, w: &mut Window, cx: &mut Context<Self>) {
-        self.tools_open = false;
         if !self.builds.visible {
             self.toggle_build(w, cx);
         }

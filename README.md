@@ -36,13 +36,13 @@ Warm launch median was **0.57 s onscreen** and **0.43 s registered**, across fiv
 
 ## What works
 
-- **Shared workbench** — code-first editing, tools on demand, and agent review beside the source. Includes splits, breadcrumbs, project search, and a command palette.
+- **Shared workbench** — a floating action bar, a resizable side area for tools, and agent review beside the source. Includes splits, breadcrumbs, project search, and a command palette.
 - **Kotlin tooling** — compiler-backed definitions and callable usages, reviewed local and file-private function rename, live diagnostics and receiver completion.
 - **Git** — staging, reviewed commits, worktrees, diffs, history, blame and text conflict resolution.
 - **Build and run** — Gradle tasks, Android variants, compiler messages and detached emulators.
 - **Compose preview** — a real Compose Multiplatform JVM render. Faster refresh is still being developed.
 - **Agent access** — live unsaved snapshots and reviewed edits with stale-revision checks.
-- **Terminal** — one resizable shell per window, started on demand.
+- **Terminal** — one resizable shell per window with ANSI colors, started on demand.
 
 [User guide](docs/guide.md) · [Agent protocol](docs/adapter.md) · [Compose demo](examples/compose-preview/README.md) · [Verified milestones](docs/development.md)
 
@@ -62,7 +62,7 @@ cargo run --locked -- /absolute/path/to/project
 
 JDK, Kotlin, Gradle and Android SDK tools are installed separately. Follow the [Trails walkthrough](examples/trails/README.md) for Android and KMP. Only run builds in trusted projects. There is no notarized installer yet.
 
-Use **Preferences** or **Cmd+,** to select Light, Dark, or System appearance. See the [Preferences guide](docs/guide.md#preferences).
+Use **Preferences** or **Cmd+,** to choose System, Light, or Dark appearance and the Graphite, Blueprint, or Iris color scheme. See the [Preferences guide](docs/guide.md#preferences).
 
 ## Roadmap
 

@@ -21,9 +21,9 @@ The v0.1.0 snapshot at `99bc8aa` implements local project windows, lazy folder e
 
 Open Android and KMP projects without waiting for indexing or Gradle. Support Kotlin and Kotlin scripts, syntax highlighting, line numbers, gutter, folding, tabs, split views, breadcrumbs and Git change indicators. Provide undo/redo, find/replace, project search, multiple cursors and a command palette. Keep the terminal scoped to its workspace.
 
-Keep the folder tree in an optional left sidebar. Git, Build, Kotlin, Devices, Preview and Terminal open in a bottom dock independently of the tree. Agent proposals open beside the editor when space permits and use a stacked view in narrower windows.
+Keep the folder tree in an optional left sidebar. Git, Build, Kotlin, Devices, Preview and Terminal open in a shared side pane from the floating action bar independently of the tree. Narrow windows stack tools below the editor. Agent proposals open beside the editor when space permits and use a stacked view in narrower windows.
 
-Tool areas use the available workspace and resize without interrupting a tool session. Keep the floating action bar for access. Terminal uses a normal PTY shell with its prompt in the terminal surface.
+Tool areas use the available workspace and resize without interrupting a tool session. Keep the floating action bar for access. Terminal uses a normal PTY shell with its prompt in the terminal surface. Preferences offer color schemes independently of the system, light, and dark appearance setting.
 
 Provide definition and usage lookup, symbol navigation, diagnostics, completion, refactoring and contextual actions. Load language intelligence on demand. Evaluate existing Kotlin language servers and analysis tooling against real Android and KMP projects, licensing, accuracy, resource use and limitations before choosing an implementation. Editing must remain useful if analysis fails.
 

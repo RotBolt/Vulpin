@@ -25,7 +25,7 @@ The [Shared workbench direction](docs/design/direction.md) is now the native she
 
 The [Working canvas review experiments](docs/design/review-experiments.md) propose source-anchored review for small patches and an evidence sequence for longer tasks. Compare a reversible native slice against the current review with a real Trails diagnostic before selecting a default.
 
-The [workspace split study](docs/design/working-canvas-study.html) replaces the fixed tool tray concepts with resizable bottom and side splits. Choose one before replacing the native layout. Compare resized tool area, typing latency, and process-tree memory with the current GPUI shell and shared PTY.
+The selected [Side Split design](docs/design/working-canvas-study.html) is implemented in the native GPUI shell, with a narrow-window fallback and the existing shared PTY. Continue measuring physical display latency and whole-tree memory on larger projects.
 
 The [Trails performance follow-up](docs/performance.md#shared-workbench-startup-and-typing-follow-up--2027-01-01) measured the initial file prefetch, idle memory with the window onscreen, and typing through the editor frame callback. The typing sample covers a small file with live analysis off.
 

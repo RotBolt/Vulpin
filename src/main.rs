@@ -118,7 +118,6 @@ struct Studio {
     reading_patch: bool,
     open_request: u64,
     show_project: bool,
-    tools_open: bool,
     changes: Changes,
     repository: Option<repository::Screen>,
     resolution: Option<resolve::Resolution>,
@@ -168,7 +167,6 @@ impl Studio {
             reading_patch: false,
             open_request: 0,
             show_project: false,
-            tools_open: false,
             changes: Changes::default(),
             repository: None,
             resolution: None,
@@ -241,7 +239,6 @@ impl Studio {
         self.crumbs = None;
         self.picker = None;
         self.palette = None;
-        self.tools_open = false;
         self.confirm = false;
         self.select_pane(i);
         self.active = i;
@@ -632,7 +629,8 @@ impl Studio {
         }
         if self.shell.as_ref().is_none_or(|t| t.ended) {
             match Shell::start(&self.project.0) {
-                Ok((t, rx)) => {
+                Ok((mut t, rx)) => {
+                    t.font = terminal::font_family(cx);
                     self.shell = Some(t);
                     cx.spawn(async move |me, cx| {
                         loop {
@@ -642,7 +640,7 @@ impl Studio {
                                 .update(cx, |s, cx| {
                                     if let Some(t) = &mut s.shell {
                                         if let Some(b) = b {
-                                            t.vt.process(&b);
+                                            t.process(&b);
                                             for _ in 0..31 {
                                                 if let Ok(m) = rx.try_recv() {
                                                     t.vt.process(&m)
@@ -651,7 +649,7 @@ impl Studio {
                                                 }
                                             }
                                         } else {
-                                            t.ended = true
+                                            t.end()
                                         }
                                         if s.visible {
                                             cx.notify()
@@ -719,12 +717,6 @@ impl Studio {
             cx.stop_propagation();
             return;
         }
-        if self.tools_open && k.key == "escape" {
-            self.tools_open = false;
-            cx.notify();
-            cx.stop_propagation();
-            return;
-        }
         #[cfg(unix)]
         if k.key == "escape" && self.agent.visible && self.review_focus.contains_focused(w, cx) {
             self.toggle_agent(w, cx);
@@ -732,10 +724,10 @@ impl Studio {
             return;
         }
         if self.visible && self.term_focus.is_focused(w) && !m.platform && k.key != "f12" {
-            let screen = self.shell.as_mut().unwrap().vt.screen_mut();
+            let shell = self.shell.as_mut().unwrap();
             if m.shift && matches!(k.key.as_str(), "pageup" | "pagedown") {
-                let n = screen.scrollback();
-                screen.set_scrollback(if k.key == "pageup" {
+                let n = shell.vt.screen().scrollback();
+                shell.scrollback(if k.key == "pageup" {
                     n + 10
                 } else {
                     n.saturating_sub(10)
@@ -744,7 +736,7 @@ impl Studio {
                 cx.stop_propagation();
                 return;
             }
-            screen.set_scrollback(0);
+            shell.scrollback(0);
             let bytes = match k.key.as_str() {
                 "enter" => "\r",
                 "backspace" => "\x7f",
@@ -790,8 +782,19 @@ impl Studio {
                 "j" => self.kotlin(strand::kotlin::Query::Completion, w, cx),
                 "o" if m.alt => self.kotlin(strand::kotlin::Query::Symbols, w, cx),
                 "t" if m.shift => self.reopen(w, cx),
-                "left" | "right" if m.alt && self.show_project => self.step_panel(&k.key, w, cx),
-                "up" | "down" if m.alt && self.bottom_visible() => self.step_panel(&k.key, w, cx),
+                "left" | "right" if m.alt && (self.show_project || self.tool_visible()) => {
+                    self.step_panel(&k.key, w, cx)
+                }
+                "up" | "down"
+                    if m.alt
+                        && self.tool_visible()
+                        && self.tool_width(
+                            w.viewport_size(),
+                            self.project_width(w.viewport_size()),
+                        ) == px(0.) =>
+                {
+                    self.step_panel(&k.key, w, cx)
+                }
                 "o" if m.shift => self.show_picker(Mode::Files, w, cx),
                 "p" if m.shift => self.show_palette(w, cx),
                 "\\" => self.toggle_split(w, cx),
@@ -857,10 +860,12 @@ impl Render for Studio {
         }
         let viewport = w.viewport_size();
         let panel = Panel::Project;
-        let width = if self.show_project {
-            self.panels.extent(panel, viewport)
+        let width = self.project_width(viewport);
+        let tool_width = self.tool_width(viewport, width);
+        let tool_height = if tool_width > px(0.) {
+            viewport.height - panels::HEADER_HEIGHT - panels::STATUS_HEIGHT
         } else {
-            px(0.)
+            self.panels.extent(Panel::ToolStack, viewport)
         };
         let current = self.tabs.get(self.active);
         let sidebar = self.show_project.then(|| {
@@ -991,7 +996,7 @@ impl Render for Studio {
             )
         }
         body = body.child(if current.is_some() {
-            self.editors(viewport, width + review_width, cx)
+            self.editors(viewport, width + review_width + tool_width, cx)
         } else {
             div()
                 .flex_1()
@@ -1012,107 +1017,167 @@ impl Render for Studio {
                 )
                 .child(action("Open project…").on_click(cx.listener(|s, _, _, cx| s.choose(cx))))
         });
-        if self.changes.visible {
-            body = body.child(
-                self.changes
-                    .panel(current.map(|tab| tab.buffer.path()), cx)
-                    .relative()
-                    .h(self.panels.extent(Panel::Git, viewport))
-                    .border_t_1()
-                    .border_color(ui_color(EDGE))
-                    .child(Panel::Git.handle(cx)),
-            );
-        }
+        let mut tool = self.changes.visible.then(|| {
+            self.changes
+                .panel(current.map(|tab| tab.buffer.path()), cx)
+                .into_any_element()
+        });
         #[cfg(unix)]
         if self.builds.visible {
-            body = body.child(self.builds.panel(
-                self.panels.extent(Panel::Terminal, viewport),
-                &self.devices,
-                current,
-                cx,
-            ));
-        } else if self.agent.visible && review_width == px(0.) {
-            body = body.child(
-                self.agent
-                    .panel(self, cx)
-                    .h(self.panels.extent(Panel::Terminal, viewport)),
+            tool = Some(
+                self.builds
+                    .panel(&self.devices, current, cx)
+                    .into_any_element(),
             );
         }
         if self.visible
             && let Some(t) = &mut self.shell
         {
-            let height = self.panels.extent(Panel::Terminal, viewport);
-            let (rows, cols) = panels::grid(viewport.width - width, height, cx);
+            let columns = if tool_width > px(0.) {
+                tool_width
+            } else {
+                viewport.width - width
+            };
+            let (rows, cols) = panels::grid(columns, tool_height, t.font.clone(), cx);
             t.resize(rows, cols);
-            let screen = t.vt.screen();
-            let (rows, cols) = screen.size();
-            let (row, col) = screen.cursor_position();
-            let mut lines = screen.rows(0, cols).collect::<Vec<_>>();
-            if screen.scrollback() == 0 && !screen.hide_cursor() && !t.ended {
-                let l = &mut lines[row as usize];
-                while l.chars().count() < (col as usize) {
-                    l.push(' ')
-                }
-                let index = l.char_indices().nth(col as usize).map_or(l.len(), |v| v.0);
-                l.insert(index, '▏');
-            }
-            body = body.child(
+            let (rows, cols) = t.vt.screen().size();
+            let ended = t.ended;
+            let font = t.font.clone();
+            let lines = t.render_lines(
+                ui_color(INK).into(),
+                ui_color(0x15171c).into(),
+                preferences::is_light(),
+            );
+            tool = Some(
                 div()
                     .id("terminal-panel")
                     .relative()
                     .track_focus(&self.term_focus)
                     .bg(ui_color(0x15171c))
                     .flex_shrink_0()
-                    .h(height)
+                    .size_full()
+                    .flex()
+                    .flex_col()
                     .overflow_hidden()
                     .on_click(cx.listener(|s, _, w, cx| s.term_focus.focus(w, cx)))
                     .child(
                         div()
-                            .text_color(ui_color(BLUE))
-                            .px_3()
+                            .flex()
+                            .flex_shrink_0()
+                            .items_center()
+                            .justify_between()
+                            .px_2()
                             .h(px(32.))
-                            .line_height(px(32.))
-                            .truncate()
-                            .child(if t.ended {
-                                "Shell exited · toggle Terminal to restart".to_string()
-                            } else {
-                                format!(
-                                    "Terminal · {} · {cols} × {rows} · ⇧PgUp / ⇧PgDn for history",
-                                    name(&self.project.0)
-                                )
-                            }),
+                            .border_b_1()
+                            .border_color(ui_color(EDGE))
+                            .child(div().min_w_0().truncate().text_color(ui_color(BLUE)).child(
+                                if ended {
+                                    "Terminal · shell exited".into()
+                                } else {
+                                    format!("Terminal · {cols} × {rows}")
+                                },
+                            ))
+                            .child(
+                                workbench::control("hide-terminal", "Hide")
+                                    .on_click(cx.listener(|s, _, w, cx| s.terminal(w, cx))),
+                            ),
                     )
                     .child(
                         div()
                             .id("shell")
+                            .flex_1()
+                            .min_h_0()
                             .overflow_x_scroll()
+                            .on_scroll(cx.listener(|s, event: &ScrollEvent, _, cx| {
+                                let delta = (event.delta.pixel_delta(panels::LINE).y / panels::LINE)
+                                    .round() as isize;
+                                if delta != 0
+                                    && let Some(shell) = &mut s.shell
+                                {
+                                    let screen = shell.vt.screen();
+                                    if !screen.alternate_screen() {
+                                        shell.scrollback(
+                                            screen.scrollback().saturating_add_signed(delta),
+                                        );
+                                        cx.notify();
+                                    }
+                                }
+                            }))
                             .px_3()
-                            .font_family(panels::MONO)
+                            .font_family(font)
                             .text_size(panels::FONT)
                             .line_height(panels::LINE)
                             .whitespace_nowrap()
-                            .children(lines.into_iter().map(|l| div().h(panels::LINE).child(l))),
+                            .children(lines.map(|l| div().h(panels::LINE).child(l))),
                     )
-                    .child(Panel::Terminal.handle(cx)),
+                    .into_any_element(),
             );
         }
+        let mut side = None;
+        if let Some(tool) = tool {
+            let shell = div()
+                .relative()
+                .min_w_0()
+                .min_h_0()
+                .flex_shrink_0()
+                .overflow_hidden()
+                .bg(ui_color(PANEL))
+                .border_color(ui_color(EDGE))
+                .child(tool);
+            if tool_width > px(0.) {
+                side = Some(
+                    shell
+                        .w(tool_width)
+                        .h_full()
+                        .border_l_1()
+                        .child(Panel::Tool.handle(cx)),
+                );
+            } else {
+                body = body.child(
+                    shell
+                        .h(tool_height)
+                        .border_t_1()
+                        .child(Panel::ToolStack.handle(cx)),
+                );
+            }
+        }
+        #[cfg(unix)]
+        if self.agent.visible && !self.tool_visible() && review_width == px(0.) {
+            body = body.child(self.agent.panel(self, cx).h(tool_height));
+        }
         let canvas = div()
+            .relative()
             .flex_1()
             .min_h_0()
             .flex()
             .when_some(sidebar, |d, sidebar| d.child(sidebar))
-            .child(body);
+            .child(body)
+            .when_some(side, |d, side| d.child(side));
         #[cfg(unix)]
-        let canvas = canvas.when(review_width > px(0.), |d| {
-            d.child(
-                self.agent
-                    .panel(self, cx)
-                    .w(review_width)
-                    .border_t_0()
-                    .border_l_1()
-                    .child(Panel::Review.handle(cx)),
-            )
-        });
+        let canvas = canvas
+            .when(review_width > px(0.), |d| {
+                d.child(
+                    self.agent
+                        .panel(self, cx)
+                        .w(review_width)
+                        .border_t_0()
+                        .border_l_1()
+                        .child(Panel::Review.handle(cx)),
+                )
+            })
+            .when(self.agent.visible && self.tool_visible(), |d| {
+                d.child(
+                    self.agent
+                        .panel(self, cx)
+                        .absolute()
+                        .right_0()
+                        .top_0()
+                        .bottom_0()
+                        .w(px(390.).min(viewport.width))
+                        .border_t_0()
+                        .border_l_1(),
+                )
+            });
         div()
             .track_focus(&self.root_focus)
             // GPUI handles its macOS Replace shortcut before raw key events.
@@ -1134,7 +1199,6 @@ impl Render for Studio {
             .text_color(ui_color(INK))
             .child(bar)
             .child(canvas)
-            .when(self.tools_open, |d| d.child(self.tool_shelf(cx)))
             .child(self.workbench_status(cx))
     }
 }
@@ -1369,14 +1433,12 @@ mod workflow {
         cx.run_until_parked();
         cx.update_window(h.into(), |_, w, cx| {
             assert!(!v.read(cx).show_project);
-            w.click("workbench-tools", cx);
             w.click("tools-files", cx);
         })
         .unwrap();
         cx.run_until_parked();
         cx.update_window(h.into(), |_, w, cx| {
             w.click(("row", 0usize), cx);
-            w.click("workbench-tools", cx);
             w.click("tools-git", cx);
         })
         .unwrap();
@@ -1384,27 +1446,24 @@ mod workflow {
         cx.update_window(h.into(), |_, w, cx| {
             assert!(v.read(cx).show_project);
             assert!(v.read(cx).changes.visible);
-            let bottom = w.viewport_size().height - super::panels::STATUS_HEIGHT;
+            let viewport = w.viewport_size();
+            let project = v.read(cx).project_width(viewport);
+            let divider = viewport.width - v.read(cx).tool_width(viewport, project);
             w.drag(
-                point(px(510.), bottom - px(246.)),
-                point(px(510.), bottom - px(362.)),
+                point(divider + px(2.), px(290.)),
+                point(divider - px(35.), px(290.)),
                 cx,
             );
-            assert_eq!(
-                v.read(cx).panels.extent(Panel::Git, w.viewport_size()),
-                px(362.)
-            );
-            assert_eq!(
-                v.read(cx).panels.extent(Panel::Project, w.viewport_size()),
-                px(238.)
-            );
-            // A macOS drag can deliver no intermediate moves.
+            let grown = v.read(cx).tool_width(viewport, project);
+            assert!(grown > viewport.width - divider);
+            assert_eq!(project, px(238.));
             use gpui_kit::{InputEvent, MouseButton, MouseDownEvent, MouseUpEvent};
             w.render_frame(cx);
+            let start = point(viewport.width - grown + px(2.), px(290.));
             w.dispatch_event(
                 MouseDownEvent {
                     button: MouseButton::Left,
-                    position: point(px(510.), bottom - px(360.)),
+                    position: start,
                     ..Default::default()
                 }
                 .to_platform_input(),
@@ -1414,17 +1473,13 @@ mod workflow {
             w.dispatch_event(
                 MouseUpEvent {
                     button: MouseButton::Left,
-                    position: point(px(510.), bottom - px(420.)),
+                    position: point(start.x + px(20.), start.y),
                     ..Default::default()
                 }
                 .to_platform_input(),
                 cx,
             );
-            w.render_frame(cx);
-            assert_eq!(
-                v.read(cx).panels.extent(Panel::Git, w.viewport_size()),
-                px(420.)
-            );
+            assert!(v.read(cx).tool_width(viewport, project) < grown);
             w.click(("file-diff", 0usize), cx);
         })
         .unwrap();
@@ -1507,7 +1562,6 @@ mod workflow {
         cx.run_until_parked();
         cx.update_window(h.into(), |_, w, cx| {
             assert!(!v.read(cx).show_project);
-            w.click("workbench-tools", cx);
             w.click("tools-files", cx);
         })
         .unwrap();

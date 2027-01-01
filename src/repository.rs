@@ -734,14 +734,12 @@ mod tests {
         cx.run_until_parked();
         cx.update_window(h.into(), |_, w, cx| {
             assert!(!v.read(cx).show_project);
-            w.click("workbench-tools", cx);
             w.click("tools-files", cx);
         })
         .unwrap();
         cx.run_until_parked();
         cx.update_window(h.into(), |_, w, cx| {
             w.click(("row", 0usize), cx);
-            w.click("workbench-tools", cx);
             w.click("tools-git", cx);
         })
         .unwrap();
@@ -779,7 +777,6 @@ mod tests {
                 w.input("Split Editor", cx);
                 w.press("enter", cx);
                 if !v.read(cx).changes.visible {
-                    w.click("workbench-tools", cx);
                     w.click("tools-git", cx);
                 }
                 v.read(cx).tabs[1].state.entity_id()
