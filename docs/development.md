@@ -2,6 +2,11 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2027-01-01 · Trails visible-pixel observations
+
+- Started at `b79f8de`. Preserved the layout and startup prefetch. The [launch sampler](../scripts/launch-bench.swift) now requires both a minimum window width and height after a layer-zero menu bar surface matched its width-only filter.
+- Used Computer Use to check the [rendered Kotlin file](screenshots/trails-first-paint-check.jpg) after launch and [the edited scratch line](screenshots/trails-key-to-pixel-check.jpg) after typing. Undo restored the buffer. The [upper bounds and remaining measurement gap](performance.md#trails-first-paint-and-typing-observation--2027-01-01) distinguish screenshot receipt, submitted glyphs, and an actual display timestamp.
+
 ## 2027-01-01 · Trails window presentation and typing recheck
 
 - Started at `b3edbb6`. Added optional Launch Services completion and frontmost timestamps to the launch sampler. With the same signed bundle alternating between queued reads and prefetch, the paired median moved editor readiness 44.9 ms earlier and onscreen appearance 50.9 ms later. Most of the extra time appeared between registration and the onscreen marker.

@@ -1,5 +1,15 @@
 # Performance evidence
 
+## Trails first-paint and typing observation · 2027-01-01
+
+Used Computer Use on this Mac to verify rendered Kotlin text after launching three signed copies of the current build. Each opened the same disposable `Trail.kt`. The first screenshot with the expected blue `package` glyphs returned 2.01–2.08 s after the Computer Use launch request. This is an upper bound covering launch, tool scheduling, and screenshot capture and delivery. The screenshot does not establish the time of first paint. [Rendered editor](screenshots/trails-first-paint-check.jpg)
+
+For typing, aligned the AppKit key-event clock to the capture client's wall clock and checked that the scratch line's rightmost ink advanced by the expected number of glyphs. Four screenshots confirmed the requested glyph at 413–618 ms after the native key timestamp. The values are upper bounds because the capture backend supplies no acquisition timestamp. One trial did not show the latest glyph within the allowed screenshot attempts. Both Undo operations restored the scratch buffer, and the source on disk still matched the fixture. [Observations](measurements/trails-visible-observation-bounds.csv) · [Typed glyphs](screenshots/trails-key-to-pixel-check.jpg) · [AppKit event timestamps](https://developer.apple.com/documentation/appkit/nsevent/timestamp)
+
+The disposable Metal probe found the editor and inserted glyphs in submitted drawables, but every `presentedTime` was zero on this setup. The temporary ScreenCaptureKit display stream did not yield a verified trail of the corresponding glyph changes. The Instruments export reported compositor frame lifetimes, but it did not establish which displayed swap contained the editor's glyphs. Exact first paint and key-to-pixel latency remain unmeasured. No probe code or launch changes entered the signed app. [Metal presentation timestamps](https://developer.apple.com/documentation/metal/mtldrawable/presentedtime) · [ScreenCaptureKit](https://developer.apple.com/documentation/ScreenCaptureKit) · [Instruments frame lifetimes](https://developer.apple.com/documentation/xcode/understanding-hitches-in-your-app)
+
+The launch sampler now checks window height as well as width. During diagnosis macOS returned layer-zero menu bar surfaces that matched the earlier width-only registration filter. The sampler still reports window metadata, independent of the screenshot observations.
+
 ## Trails window presentation and typing recheck · 2027-01-01
 
 Reran Launch Services with the same disposable Trails project, `Trail.kt`, light preferences and default window size. Each pair alternated order. The runs exclude the first pair of each experiment. The [launch sampler](../scripts/launch-bench.swift) also reports Launch Services completion and when it first observes the process as frontmost with `STRAND_BENCH_PHASES=1`. It observes window registration and onscreen status after Launch Services returns the app's PID. The onscreen marker describes the window's presence in Core Graphics, regardless of its contents.

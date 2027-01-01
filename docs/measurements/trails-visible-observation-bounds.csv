@@ -1,0 +1,9 @@
+observation,trial,request_or_key_to_screenshot_return_ms,pixel_check,capture_attempts
+launch_request,1,2074,confirmed,1
+launch_request,2,2012,confirmed,1
+launch_request,3,2082,confirmed,1
+appkit_key_timestamp,6,677.309,unconfirmed,3
+appkit_key_timestamp,7,618.328,confirmed,3
+appkit_key_timestamp,8,413.039,confirmed,1
+appkit_key_timestamp,9,525.447,confirmed,2
+appkit_key_timestamp,10,423.265,confirmed,1
