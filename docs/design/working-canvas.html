@@ -15,7 +15,15 @@
       <div><strong>Vulpin</strong><span>Working canvas · Design prototype</span></div>
     </div>
     <div class="top-actions">
+      <label class="experiment"><span>Review layout</span>
+        <select id="review-layout">
+          <option value="side">Side-by-side</option>
+          <option value="inline">Inline patch</option>
+          <option value="evidence">Evidence first</option>
+        </select>
+      </label>
       <button class="glass" data-action="project" aria-expanded="true"><span aria-hidden="true">▥</span> Project</button>
+      <button class="glass" data-action="review" id="review-toggle" hidden></button>
       <button class="glass" data-action="activity" aria-expanded="true" id="activity-toggle">Activity</button>
       <button class="glass theme" data-action="theme" id="theme">Light mode</button>
     </div>
@@ -50,6 +58,7 @@
     </section>
 
     <aside class="activity sheet" id="activity" aria-label="Task and activity"></aside>
+    <aside class="activity sheet evidence-review" id="evidence-review" aria-label="Patch evidence" hidden></aside>
 
     <section id="tool-sheet" class="tool-sheet sheet" aria-label="Active tool" hidden></section>
   </div>

@@ -1,5 +1,9 @@
 # Developer workflow research
 
+## Working canvas review experiments
+
+The [review experiments](design/review-experiments.md) apply public design-critique skills from Humbleteam, Paul Bakaus, and Matt D. Smith to the same Trails task. The study records what changed in each treatment, why inline review is the leading option for small edits, and how to repeat the comparison.
+
 ## Workspace tools and visual design · 2027-01-01
 
 The [workspace design study](design/workspace-research.md) records JetBrains' Islands process, accessible short-form design lessons, the limitations of the Instagram research, and three proposals for making Vulpin's tools discoverable. The [interactive Trails comparison](design/workspace-concepts.html) covers editing, build and deploy, Git, language tools, preview, terminal, and agent review.

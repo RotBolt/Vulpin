@@ -2,6 +2,11 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2027-01-01 · Working canvas review experiments
+
+- Started at `f8a4853`. Fetched public design-critique skills and applied them to the same Trails patch across [three review treatments](design/review-experiments.md). Inline review puts the decision at the affected line. Evidence-first review orders the compiler problem, proposal, and verification. Side-by-side provides the existing comparison.
+- Verified both the prior and experimental prototype flows in Chrome. At 1180 × 760, returning a patch preserved Terminal focus, its unsent command, and source geometry. Opening inline review kept the dock in view. Verified stale gating, keyboard focus return, and the simulated build and deploy sequence. Captured each treatment. Native verification remains open for a future implementation.
+
 ## 2027-01-01 · Working canvas proposal
 
 - Started at `dbcda40`. Built an interactive [Working canvas](design/working-canvas.html) proposal around source selection, a scoped handoff, a reviewed patch, and an attached build result. The [design rationale](design/working-canvas.md) traces the control layer and task states to Material 3 Expressive, Liquid Glass, and human–AI interaction guidance.

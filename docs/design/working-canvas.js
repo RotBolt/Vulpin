@@ -23,6 +23,7 @@ const initial = {
   file: "Trail.kt", tabs: ["Trail.kt", "TrailTest.kt"], selected: true, revision: 14,
   project: true, activity: true, tool: null, light: false, codeChange: null, savedChange: null,
   agent: "idle", agentBase: null, task: "Fix the trail label", build: "failed",
+  layout: "side", reviewOpen: false, inspectedPatch: false,
   variant: "demoDebug", installed: false, apk: null, emulator: true, staged: false,
   inspected: false, preview: "ready", previewChange: null, terminal: ["$ pwd", "/workspace/Trails"],
   events: [
@@ -35,6 +36,7 @@ let job = 0;
 let buildJob = 0;
 let renderJob = 0;
 let previousAgent;
+let toolMarkup = "";
 
 const esc = input => String(input).replace(/[&<>"']/g, ch => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -96,13 +98,16 @@ function renderSource() {
       '<span class="line-num" aria-hidden="true">' + n + "</span>";
     return '<div class="line ' + (selected ? "selected" : "") + '">' + number + '<span>' + syntax(line) + '</span></div>';
   }).join("");
-  const anchor = id("code").children[7];
+  if (state.layout === "inline" && state.reviewOpen && state.file === "Trail.kt") {
+    id("code").children[5].insertAdjacentHTML("afterend", inlineReview());
+  }
+  const anchor = id("code").querySelectorAll(".line")[7];
   if (state.selected && anchor) anchor.after(selectionBar);
   else id("editor-body").append(selectionBar);
   selectionBar.hidden = !state.selected;
   selectionBar.innerHTML = '<small>Lines 5–8</small>' + toolButton("kotlin", "Inspect", "plain")
     + button("Edit locally", "local", "plain", state.codeChange === "local" ? "disabled" : "")
-    + button("Delegate ↗", "delegate", "accent");
+    + button("Delegate ↗", "delegate", state.reviewOpen ? "tone" : "accent");
   id("save").disabled = !dirty();
   id("source-status").textContent = "Revision " + state.revision + " · " + (dirty() ? "Unsaved changes" : "Saved");
 }
@@ -110,9 +115,53 @@ function renderSource() {
 function reviewMarkup() {
   return '<div class="diff" aria-label="Proposed change"><span class="remove">− trail.distnaceKm</span><span class="add">+ trail.distanceKm</span></div>';
 }
+const canReview = () => ["ready", "stale", "applied"].includes(state.agent);
+const verified = () => state.agent === "applied" && state.apk === state.variant && state.savedChange === "agent" && !dirty();
+
+function patchActions() {
+  if (state.agent === "stale") {
+    return row(button("Request a new patch ↗", "delegate", "accent"), button("Apply to buffer", "apply", "plain", "disabled"));
+  }
+  if (state.agent === "ready") {
+    return row(button("Apply to buffer", "apply", "accent"), button("Reject", "reject", "plain"));
+  }
+  if (verified()) return row(toolButton("devices", "Open devices", "accent"), toolButton("git", "Review in Git", "plain"));
+  return row(button("Save & build", "save-build", "accent", state.build === "running" ? "disabled" : ""),
+    button("Undo application", "undo", "plain"));
+}
+
+function reviewState() {
+  if (state.agent === "stale") return "Source changed · proposal at revision " + state.agentBase + " · buffer at " + state.revision;
+  if (state.agent === "ready") return "Based on revision " + state.agentBase + " · pending your approval";
+  if (verified()) return "Saved and verified · " + state.variant;
+  return "Applied · " + (dirty() ? "unsaved buffer" : state.build === "running" ? "build running" : "verification pending");
+}
+
+function inlineReview() {
+  return '<section class="inline-review" id="inline-review" aria-label="Inline patch" tabindex="-1">' +
+    '<header><h2>Agent patch at line 6</h2>' + button("Close", "close-review", "plain") + '</header><p>' + reviewState() + '</p>' +
+    (state.agent === "applied" ? "" : reviewMarkup()) + patchActions() + '</section>';
+}
+
+function renderEvidence() {
+  const patch = state.agent === "applied" ? '<p>' + reviewState() + '</p>' :
+    '<p>' + reviewState() + '</p>' + (state.inspectedPatch ? reviewMarkup() :
+      button("Inspect proposed hunk", "inspect-patch", "accent"));
+  const verdict = verified() ? 'Passed · ' + state.variant
+    : state.build === "running" ? 'Running · ' + state.variant : 'Pending for this patch';
+  id("evidence-review").innerHTML =
+    '<header class="activity-title"><strong>Patch review</strong>' + button("Close", "close-review", "plain") +
+    '</header><h2 tabindex="-1">' + esc(state.task) + '</h2><ol class="review-steps">' +
+    '<li><strong>Original problem</strong><p>Gradle could not resolve <code>distnaceKm</code> in Trail.kt:6.</p>' +
+    row(toolButton("build", "Open Build"), button("Show in editor", "source", "plain")) + '</li>' +
+    '<li><strong>Proposed change</strong>' + patch +
+    (state.inspectedPatch || state.agent === "applied" ? patchActions() : '') + '</li>' +
+    '<li><strong>Verification</strong><p>' + esc(verdict) + '</p>' +
+    (state.agent === "applied" ? toolButton("build", "Open build output", "plain") : '') + '</li></ol>';
+}
+
 function taskCard() {
   const title = state.agent === "idle" ? "Fix the trail label." : state.task;
-  const verified = state.agent === "applied" && state.build === "passed" && state.savedChange === "agent" && !dirty();
   const content = {
     idle: ["Build problem", "The build stopped on an unresolved property in Trail.kt. Inspect the line, edit it yourself, or send the selected scope to an agent.",
       row(toolButton("build", "View problem"))],
@@ -122,7 +171,7 @@ function taskCard() {
       reviewMarkup() + row(button("Apply to buffer", "apply", "accent"), button("Reject", "reject", "plain"), button("Open source", "source", "plain"))],
     stale: ["Source changed", "This proposal was based on revision " + state.agentBase + ". The current buffer is at revision " + state.revision + ".",
       reviewMarkup() + row(button("Request a new patch ↗", "delegate", "accent"), button("Apply to buffer", "apply", "plain", "disabled"))],
-    applied: verified
+    applied: verified()
       ? ["Verified · build passed", "The saved patch compiled for " + state.variant + ". The APK is ready to deploy.",
         row(toolButton("devices", "Open devices", "accent"), toolButton("git", "Review in Git", "plain"))]
       : ["Applied to your buffer", "You own the next step. Save the edit and rerun the original build to verify it.",
@@ -131,6 +180,10 @@ function taskCard() {
     rejected: ["Proposal rejected", "Trail.kt remains available for local edits.", row(button("Delegate again ↗", "delegate", "tone"))],
     cancelled: ["Request cancelled", "The task stopped and delivered no patch.", row(button("Delegate again ↗", "delegate", "tone"))],
   }[state.agent];
+  if (state.layout !== "side" && canReview()) {
+    content[1] = reviewState();
+    content[2] = button("Open patch review", "review", "accent");
+  }
   const transition = previousAgent !== state.agent ? " state-change" : "";
   previousAgent = state.agent;
   return '<section class="agent-card' + transition + '"><span class="status-label ' + (state.agent === "stale" ? "error" : "") + '">' +
@@ -208,23 +261,37 @@ function update(focusAction) {
   document.body.classList.toggle("light", state.light);
   id("theme").textContent = state.light ? "Dark mode" : "Light mode";
   id("canvas").classList.toggle("no-files", !state.project);
-  id("canvas").classList.toggle("no-activity", !state.activity);
+  const evidenceOpen = state.layout === "evidence" && state.reviewOpen;
+  const activityVisible = state.activity && !evidenceOpen;
+  id("canvas").classList.toggle("no-activity", !activityVisible && !evidenceOpen);
   id("files").hidden = !state.project;
-  id("activity").hidden = !state.activity;
+  id("activity").hidden = !activityVisible;
+  id("evidence-review").hidden = !evidenceOpen;
+  id("review-layout").value = state.layout;
   document.querySelector(".top [data-action=project]").setAttribute("aria-expanded", state.project);
-  id("activity-toggle").setAttribute("aria-expanded", state.activity);
-  id("activity-toggle").dataset.state = state.agent;
-  id("activity-toggle").textContent = state.agent === "running" ? "Activity · running" : state.agent === "ready" ? "Activity · review" : "Activity";
+  id("activity-toggle").setAttribute("aria-expanded", activityVisible);
+  id("activity-toggle").dataset.state = state.layout !== "side" && state.agent === "ready" ? "" : state.agent;
+  id("activity-toggle").textContent = state.agent === "running" ? "Activity · running" : state.layout === "side" && state.agent === "ready" ? "Activity · review" : "Activity";
+  const review = id("review-toggle");
+  review.hidden = state.layout === "side" || !canReview();
+  review.dataset.state = state.agent;
+  review.setAttribute("aria-expanded", state.reviewOpen && (state.layout !== "inline" || state.file === "Trail.kt"));
+  review.textContent = state.agent === "ready" ? "Review patch" : state.agent === "stale" ? "Patch · source changed" : "Patch · applied";
   id("files").querySelectorAll("[data-file]").forEach(node => node.setAttribute("aria-current", node.dataset.file === state.file));
   renderSource();
   renderActivity();
+  if (evidenceOpen) renderEvidence();
   renderTools();
   const tool = id("tool-sheet");
   tool.hidden = !state.tool;
-  tool.innerHTML = state.tool ? '<header><div><strong>' + tools[state.tool][1] + '</strong> <small>Trails</small></div>' +
+  const nextToolMarkup = state.tool ? '<header><div><strong>' + tools[state.tool][1] + '</strong> <small>Trails</small></div>' +
     button("Close", "close-tool", "plain") + '</header>' + panels[state.tool]() : "";
+  if (nextToolMarkup !== toolMarkup) {
+    tool.innerHTML = nextToolMarkup;
+    toolMarkup = nextToolMarkup;
+  }
   if (focusAction) {
-    document.querySelector(focusAction)?.focus({preventScroll: true});
+    document.querySelector(focusAction)?.focus();
   } else if (!id("scope").open && oldAction) {
     Array.from(document.querySelectorAll("[data-action]")).find(b => b.dataset.action === oldAction &&
       b.dataset.tool === oldTool && b.dataset.file === oldFile && b.getClientRects().length)?.focus({preventScroll: true});
@@ -241,6 +308,8 @@ function edit(value) {
 function save() {
   if (!dirty()) return;
   state.savedChange = state.codeChange;
+  state.apk = null;
+  state.installed = false;
   state.staged = false;
   log("You", "Saved Trail.kt", "source");
 }
@@ -254,7 +323,7 @@ function build() {
   log("Gradle", "Started " + taskName(), "build");
   buildJob = setTimeout(() => {
     state.build = input ? "passed" : "failed";
-    state.apk = input ? target : null;
+    state.apk = input && input === state.savedChange ? target : null;
     log("Gradle", input ? "Build passed · " + target : "Build failed at Trail.kt:6", "build");
     update();
   }, 1500);
@@ -262,7 +331,23 @@ function build() {
 const actions = {
   file(b) { selectFile(b.dataset.file); },
   select() { state.selected = !state.selected; },
-  activity() { state.activity = !state.activity; if (!state.activity) return "#activity-toggle"; },
+  activity() {
+    if (state.layout === "evidence" && state.reviewOpen) {
+      state.reviewOpen = false;
+      state.activity = true;
+    } else state.activity = !state.activity;
+    return "#activity-toggle";
+  },
+  review(b) {
+    if (!canReview()) return;
+    if (b.id === "review-toggle" && b.getAttribute("aria-expanded") === "true") return actions["close-review"]();
+    state.reviewOpen = true;
+    if (state.layout === "evidence") return "#evidence-review h2";
+    selectFile("Trail.kt");
+    return "#inline-review";
+  },
+  "close-review"() { state.reviewOpen = false; return "#review-toggle"; },
+  "inspect-patch"() { state.inspectedPatch = true; return "#evidence-review [data-action=apply], #evidence-review [data-action=delegate]"; },
   project() { state.project = !state.project; },
   theme() { state.light = !state.light; },
   tool(b) { showTool(b.dataset.tool, b.closest("#tool-bar") !== null); },
@@ -292,11 +377,14 @@ const actions = {
     state.agent = "applied";
     selectFile("Trail.kt");
     log("You", "Applied the patch to the unsaved buffer", "source");
+    if (state.layout !== "side") return '[aria-label="Inline patch"] [data-action=save-build], #evidence-review [data-action=save-build]';
   },
   reject() {
     if (state.agent !== "ready") return;
     state.agent = "rejected";
+    state.reviewOpen = false;
     log("You", "Rejected the patch");
+    if (state.layout !== "side") return "#selection-actions [data-action=delegate]";
   },
   local() {
     edit("local");
@@ -310,7 +398,7 @@ const actions = {
   },
   save,
   build,
-  "save-build"() { save(); build(); showTool("build"); },
+  "save-build"() { save(); build(); showTool("build"); return '#tool-bar [data-tool="build"]'; },
   "cancel-build"() {
     clearTimeout(buildJob);
     state.build = "cancelled";
@@ -354,7 +442,11 @@ document.addEventListener("click", event => {
     id("scope").showModal();
   }
 });
-id("scope").addEventListener("close", () => id("selection-actions").querySelector("[data-action=delegate]")?.focus({preventScroll: true}));
+id("scope").addEventListener("close", () => {
+  if (document.activeElement === document.body || id("scope").contains(document.activeElement)) {
+    id("selection-actions").querySelector("[data-action=delegate]")?.focus({preventScroll: true});
+  }
+});
 document.addEventListener("submit", event => {
   if (event.target.id === "scope-form") {
     event.preventDefault();
@@ -362,7 +454,9 @@ document.addEventListener("submit", event => {
     if (!instruction) return;
     state.agent = "running";
     state.agentBase = state.revision;
-    state.activity = true;
+    if (state.layout === "side") state.activity = true;
+    state.reviewOpen = false;
+    state.inspectedPatch = false;
     state.task = instruction;
     id("scope").close();
     log("You", "Delegated Trail.kt:5–8 to the sample agent", "source");
@@ -382,10 +476,18 @@ document.addEventListener("submit", event => {
     else state.terminal.push("$ " + command, command === "pwd" ? "/workspace/Trails" :
       command === "git status" ? "On branch main · " + status : "Sample commands: pwd, git status, clear");
     state.terminal = state.terminal.slice(-12);
+    event.target.reset();
     update("#terminal-form input");
   }
 });
 document.addEventListener("change", event => {
+  if (event.target.id === "review-layout") {
+    state.layout = event.target.value;
+    state.activity = state.layout === "side";
+    state.reviewOpen = false;
+    update("#review-layout");
+    return;
+  }
   if (event.target.id !== "variant") return;
   if (state.build === "running") actions["cancel-build"]();
   state.variant = event.target.value;
@@ -395,6 +497,10 @@ document.addEventListener("change", event => {
 });
 document.addEventListener("keydown", event => {
   if (id("scope").open) return;
+  if (event.key === "Escape" && event.target.closest("#inline-review, #evidence-review")) {
+    event.preventDefault();
+    update(actions["close-review"]());
+  }
   if (event.key === "Escape" && state.tool && id("tool-sheet").contains(event.target)) {
     event.preventDefault();
     update(actions["close-tool"]());

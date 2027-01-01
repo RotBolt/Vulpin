@@ -2,6 +2,8 @@
 
 [Try the interactive Trails prototype](working-canvas.html). [Editing](working-canvas-editing.png) · [Reviewing a returned patch](working-canvas-review.png)
 
+Use **Review layout** to compare side-by-side, inline, and evidence-first review for the same task. See the [experiments and public design skills](review-experiments.md).
+
 ## Decision
 
 The three previous options answered where the tools should sit. They offered different space trade-offs, applied the same visual grammar, and kept the same tool-by-tool interaction. Tool dock is the safest incremental improvement, Tool sidebar is useful for inspection, and Workflow views suits long runs. Preserve the one-click named tool destinations from those options. Test a different interaction model before replacing the native shell.
