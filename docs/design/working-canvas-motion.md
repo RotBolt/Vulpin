@@ -1,6 +1,6 @@
 # Working canvas motion study
 
-[Compare the three interactive prototypes](working-canvas-study.html) · [Watch the spring motion](working-canvas-motion.mp4). Each opens as a standalone design. The chooser lives on the study page. The prototypes use the same six tools, left Project tree, and right Activity.
+[Open the interactive prototype](working-canvas.html) · [Compare screenshots](working-canvas-study.html) · [Watch the original spring study](working-canvas-motion.mp4). Use **Lift tray**, **Follow dock**, or **Tool column** in the prototype header to switch the design with the current tool open. The study links are for comparison. The prototypes use the same six tools, left Project tree, and right Activity.
 
 | Treatment | Where tools open | Trade-off |
 | --- | --- | --- |
@@ -23,3 +23,9 @@ One on-demand frame callback updates active transforms. The tool content is reus
 In a 1280 × 820 headless Chrome run on macOS, Lift tray retained 410 DOM nodes after each of three batches of 40 open, switch, and close cycles. Used JavaScript heap after a forced collection was 755 KiB initially, then 805, 812, and 814 KiB. The frame callback queue peaked at one and went to zero at rest. The sampled heap covers the page's JavaScript. Native rendering cost, process-tree memory, and typing latency still require measurement on a real GPUI slice.
 
 The three standalone screenshots show the same simulated Build diagnostic. The browser checks also exercised rapid changes of direction in Follow dock, all six tools, inline review, the stale revision guard, terminal draft and focus retention during agent completion, reduced motion, and the narrow layout.
+
+## Long output
+
+Build, Kotlin, Git, and Terminal have an independent output region that scrolls in both directions while the controls stay in place. **Expand output** uses the canvas and **Restore size** returns to the compact layout. Opening the same report again retains where you were reading. Git has independently scrollable history and diff reports.
+
+The samples include more than 400 Build lines, more than 320 Kotlin lines, 240 Git commits, and a 24-file sample diff. Terminal starts with sample Git scrollback. Type a command and press Enter. Use Up and Down for command history. Try `help`, `git log --oneline`, or `./gradlew :app:assembleDemoDebug`. The simulated Terminal retains the latest 800 output lines and 80 commands. [Expanded Build](working-canvas-build-output.png) · [Expanded Terminal](working-canvas-terminal-output.png)

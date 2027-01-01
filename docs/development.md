@@ -2,6 +2,11 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2027-01-01 · Design navigation and long tool output
+
+- Started at `c386664`. Added links in the prototype header to switch the three concepts while preserving the current workspace state. Build, Kotlin, Git, and Terminal now have independently scrollable output with an expanded view. Git has dedicated history and diff reports. Terminal takes commands with Enter, recalls previous commands, and caps its scrollback at 800 lines.
+- Chrome verified same-tab switching, long output in all three layouts, horizontal and vertical scrolling, expansion and restore, scroll and terminal draft preservation, Enter and command history, the scrollback cap, and narrow expanded output. The data and integrations are simulated.
+
 ## 2027-01-01 · Workspace motion study
 
 - Started at `5ab873c`. Built [three separate design concepts](design/working-canvas-study.html) around the existing tools, with a single fixed layout in each. The Lift tray, Follow dock, and Tool column use the same Trails workflow and an interruptible spring renderer.

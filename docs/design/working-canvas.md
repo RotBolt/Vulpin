@@ -2,7 +2,7 @@
 
 [Try the interactive Trails prototype](working-canvas.html). [Editing](working-canvas-editing.png) · [Reviewing a returned patch](working-canvas-review.png)
 
-The [workspace design study](working-canvas-study.html) opens each tool concept as a separate prototype. The [earlier review experiments](review-experiments.md) preserve the evidence that led to inline review for small patches.
+Switch among tool concepts using the prototype header or open the [workspace design study](working-canvas-study.html) for the comparison. The [earlier review experiments](review-experiments.md) preserve the evidence that led to inline review for small patches.
 
 ## Decision
 

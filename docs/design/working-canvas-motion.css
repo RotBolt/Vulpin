@@ -106,3 +106,58 @@ body.light {
     grid-template-columns: 0 minmax(0, 1fr) 286px;
   }
 }
+
+.study-nav {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 3px;
+  padding: 3px; border: 1px solid var(--line); border-radius: 12px;
+}
+.study-nav a {
+  padding: 5px 8px; border-radius: 8px; text-decoration: none;
+  color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.study-nav a:hover, .study-nav a[aria-current] { color: var(--text); background: var(--selection) }
+.study-nav a:focus-visible, .output-scroll:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px }
+.study-nav .study-overview { color: var(--lilac) }
+.top { flex-wrap: wrap }
+
+.tool-sheet:has(.output-scroll) {
+  display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+}
+.tool-sheet header, .tool-controls, .terminal-prompt { flex: none }
+.tool-sheet header { flex-wrap: wrap }
+.tool-controls { margin-bottom: 8px }
+.tool-controls button[aria-pressed=true] { color: var(--text); background: var(--selection) }
+.tool-sheet .output-scroll {
+  flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--paper);
+}
+.tool-sheet .output-scroll pre {
+  margin: 0; padding: 8px 10px; max-height: none; overflow: visible;
+  white-space: pre; overflow-wrap: normal; width: max-content; min-width: 100%;
+}
+.output-scroll h3 { margin: 8px 10px 0; font-size: 12px }
+.output-scroll .diff { margin: 5px 10px 8px }
+.terminal-prompt {
+  display: flex; align-items: center; gap: 8px; padding: 5px 8px; margin-top: 6px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--paper);
+  font: 12px/1.5 Menlo, monospace; color: var(--lilac);
+}
+.terminal-prompt:focus-within { border-color: var(--cyan) }
+.tool-sheet .terminal-prompt input {
+  flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; border-radius: 0; color: var(--text);
+}
+.terminal-prompt input:focus-visible { outline: none }
+
+@media (min-width: 821px) {
+  body[data-study] .tool-sheet:has(.output-scroll) { height: min(295px, 40vh); max-height: none }
+}
+@media (max-width: 820px) {
+  .tool-sheet:has(.output-scroll) { height: 300px; max-height: none }
+}
+body[data-study] .tool-sheet.expanded {
+  position: fixed; grid-area: auto; inset: 12px; z-index: 5; width: auto; height: auto;
+  max-height: none; margin: 0;
+}
+@media (min-width: 821px) {
+  body[data-study] .tool-sheet.expanded { position: absolute; inset: 0 }
+}

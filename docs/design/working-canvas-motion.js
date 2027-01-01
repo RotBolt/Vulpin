@@ -3,10 +3,7 @@
 window.canvasMotion = (() => {
   const byId = name => document.getElementById(name);
   const studies = {lift: "Lift tray", follow: "Follow dock", rail: "Tool column"};
-  const requested = location.hash.slice(1);
-  const study = Object.hasOwn(studies, requested) ? requested : "lift";
-  document.body.dataset.study = study;
-  byId("study-label").textContent = studies[study] + " · Design prototype";
+  let study;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const desktop = matchMedia("(min-width: 821px)");
   const tray = byId("tool-sheet");
@@ -146,7 +143,7 @@ window.canvasMotion = (() => {
     }
     dockPosition = to;
     const halfRange = Math.max(0, (canvasRect.width - 424) / 2);
-    trayHome = study === "follow" && tool
+    trayHome = study === "follow" && tool && !tray.classList.contains("expanded")
       ? clamp(buttonRect.left + buttonRect.width / 2 - canvasRect.left - canvasRect.width / 2, -halfRange, halfRange)
       : 0;
   }
@@ -162,12 +159,14 @@ window.canvasMotion = (() => {
     const prior = previous;
     const switchedTool = prior?.tool !== state.tool;
     const dockChanged = prior?.dockMarkup !== state.dockMarkup;
-    const animate = Boolean(prior) && enabled() && !geometryChanged;
+    const expandedChanged = prior?.expanded !== state.expanded;
+    tray.classList.toggle("expanded", state.expanded);
+    const animate = Boolean(prior) && enabled() && !geometryChanged && !expandedChanged;
     const oldHome = trayHome;
-    if (switchedTool || dockChanged || geometryChanged) {
+    if (switchedTool || dockChanged || geometryChanged || expandedChanged) {
       aimDock(state.tool, animate);
     }
-    if (switchedTool || geometryChanged || (state.tool && oldHome !== trayHome)) {
+    if (switchedTool || geometryChanged || expandedChanged || (state.tool && oldHome !== trayHome)) {
       updateTray(markup, animate);
     } else if (markup && markup !== toolMarkup) {
       tray.innerHTML = markup;
@@ -200,6 +199,20 @@ window.canvasMotion = (() => {
     render(previous.markup, previous, true);
   }
 
+  function readStudy() {
+    const requested = location.hash.slice(1);
+    study = Object.hasOwn(studies, requested) ? requested : "lift";
+    document.body.dataset.study = study;
+    byId("study-label").textContent = studies[study] + " · Design prototype";
+    document.querySelectorAll('.study-nav a[href^="#"]').forEach(link => {
+      if (link.hash === "#" + study) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
+    reflow();
+  }
+
+  readStudy();
+  window.addEventListener("hashchange", readStudy);
   window.addEventListener("resize", reflow);
   reduced.addEventListener("change", reflow);
   return {render};

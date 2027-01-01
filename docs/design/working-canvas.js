@@ -21,17 +21,20 @@ const tools = {
 };
 const initial = {
   file: "Trail.kt", tabs: ["Trail.kt", "TrailTest.kt"], selected: true, revision: 14,
-  project: true, activity: true, tool: null, light: false, codeChange: null, savedChange: null,
+  project: true, activity: true, tool: null, expanded: false, light: false, codeChange: null, savedChange: null,
   agent: "idle", agentBase: null, task: "Fix the trail label", build: "failed",
   reviewOpen: false,
   variant: "demoDebug", installed: false, apk: null, emulator: true, staged: false,
-  inspected: false, preview: "ready", previewChange: null, terminal: ["$ pwd", "/workspace/Trails"],
+  inspected: false, preview: "ready", previewChange: null, gitView: "history",
   events: [
     ["Gradle", "Build failed at Trail.kt:6", "build"],
     ["You", "Selected lines 5–8", "source"],
   ],
 };
 let state = structuredClone(initial);
+const output = window.canvasOutput;
+const newTerminal = () => ({lines: output.initialTerminal(), draft: "", history: [], cursor: null, savedDraft: ""});
+let terminal = newTerminal();
 let job = 0;
 let buildJob = 0;
 let renderJob = 0;
@@ -62,6 +65,7 @@ function selectFile(file) {
 }
 function showTool(tool, toggle = false) {
   state.tool = toggle && state.tool === tool ? null : tool;
+  if (!output.hasReport(state.tool)) state.expanded = false;
 }
 function currentCode() {
   return sources[state.file].map(line => state.file === "Trail.kt" && state.codeChange
@@ -195,19 +199,28 @@ function buildPanel() {
   }[state.build];
   const variants = '<label>Variant <select id="variant">' + ["demoDebug", "fullDebug"].map(
     name => '<option ' + (state.variant === name ? "selected" : "") + '>' + name + '</option>').join("") + '</select></label>';
-  return '<p>' + result + '</p><pre>./gradlew ' + taskName() + '</pre>' +
+  return '<div class="tool-controls"><p>' + result + '</p>' +
     row(variants, state.build === "running" ? button("Cancel build", "cancel-build") :
-      button("Build APK", "build", "accent"), state.apk ? toolButton("devices", "Open devices", "plain") : "");
+      button("Build APK", "build", "accent"), state.apk ? toolButton("devices", "Open devices", "plain") : "") + '</div>' +
+    reportOutput("build", "Gradle output", output.gradle(state.variant, state.build));
 }
 function gitPanel() {
-  if (!state.savedChange) return '<p>Working tree clean. Save the change to review a hunk.</p>';
-  return '<p>main · Trail.kt · ' + (state.staged ? "1 staged hunk" : "1 unstaged hunk") + '</p>' +
-    reviewMarkup() + row(button(state.staged ? "Unstage hunk" : "Stage hunk", "stage"), button("Open source", "source", "plain"));
+  const working = state.savedChange
+    ? '<p>main · Trail.kt · ' + (state.staged ? "1 staged hunk" : "1 unstaged hunk") + '</p>' +
+      row(button(state.staged ? "Unstage hunk" : "Stage hunk", "stage"), button("Open source", "source", "plain"))
+    : '<p>main · Working tree clean</p>';
+  const toggle = row(...Object.entries({history: "History", diff: "Diff"}).map(([view, label]) =>
+    button(label, "git-view", "plain", 'data-view="' + view + '" aria-pressed="' + (state.gitView === view) + '"')));
+  const report = state.gitView === "history" ? reportOutput("git-history", "Git commit history", output.history())
+    : reportOutput("git-diff", "Git diff", [output.commitDiff()],
+      (state.savedChange ? '<h3>Working tree diff</h3>' + reviewMarkup() : '') + '<h3>Sample commit diff</h3>');
+  return '<div class="tool-controls">' + working + toggle + '</div>' + report;
 }
 function kotlinPanel() {
-  return '<p>Trail.kt:6 · ' + (state.inspected ? state.codeChange ? "Kotlin Int · property on Trail" :
+  return '<div class="tool-controls"><p>Trail.kt:6 · ' + (state.inspected ? state.codeChange ? "Kotlin Int · property on Trail" :
     "Unresolved property · check the spelling" : "Inspect the expression between the selected lines.") + '</p>' +
-    row(button("Inspect with K2", "inspect", "accent"), button("Open source", "source", "plain"));
+    row(button("Inspect with K2", "inspect", "accent"), button("Open source", "source", "plain")) + '</div>' +
+    reportOutput("kotlin", "Kotlin analysis output", output.kotlin(state.inspected, state.codeChange));
 }
 function devicePanel() {
   return '<p>Pixel 8 · ' + (state.emulator ? "Online" : "Stopped") +
@@ -223,12 +236,23 @@ function previewPanel() {
     row(button("Render saved source", "render-preview", "accent", state.preview === "running" ? "disabled" : ""));
 }
 function terminalPanel() {
-  return '<pre>' + esc(state.terminal.join("\n")) + '</pre>' +
-    '<form id="terminal-form" class="button-row"><input name="command" aria-label="Sample terminal command" placeholder="pwd or git status" autocomplete="off"><button class="tone">Run</button></form>';
+  return reportOutput("terminal", "Terminal scrollback", terminal.lines) +
+    '<form id="terminal-form" class="terminal-prompt"><span aria-hidden="true">$</span>' +
+    '<input name="command" aria-label="Terminal command. Press Enter to submit." placeholder="Type a command" maxlength="512" ' +
+    'autocomplete="off" autocapitalize="off" spellcheck="false"></form>';
+}
+function reportOutput(tool, label, lines, prefix = "") {
+  return '<div class="output-scroll" role="region" tabindex="0" aria-label="' + label + '" data-output="' + tool + '">' +
+    prefix + '<pre>' + esc(lines.join("\n")) + '</pre></div>';
 }
 const panels = {build: buildPanel, git: gitPanel, kotlin: kotlinPanel, devices: devicePanel, preview: previewPanel, terminal: terminalPanel};
 
 function update(focusAction) {
+  const tray = id("tool-sheet");
+  const beforeOutput = tray.querySelector(".output-scroll");
+  const beforeInput = tray.querySelector("#terminal-form input");
+  if (beforeInput && !tray.inert) terminal.draft = beforeInput.value;
+  output.remember(tray);
   const last = document.activeElement;
   const oldAction = last?.dataset.action;
   const oldTool = last?.dataset.tool;
@@ -239,6 +263,7 @@ function update(focusAction) {
   id("canvas").classList.toggle("no-activity", !state.activity);
   id("files").hidden = !state.project;
   id("activity").hidden = !state.activity;
+  for (const region of ["files", "source", "activity"]) id(region).inert = state.expanded;
   document.querySelector(".top [data-action=project]").setAttribute("aria-expanded", state.project);
   id("activity-toggle").setAttribute("aria-expanded", state.activity);
   id("activity-toggle").dataset.state = state.agent;
@@ -254,12 +279,19 @@ function update(focusAction) {
   renderTools();
   const nextToolMarkup = state.tool ? '<header><div><span class="tool-emblem" aria-hidden="true">' +
     tools[state.tool][0] + '</span><strong>' + tools[state.tool][1] + '</strong> <small>Trails</small></div>' +
-    button("Close", "close-tool", "plain") + '</header>' + panels[state.tool]() : "";
+    row(output.hasReport(state.tool) ? button(state.expanded ? "Restore size" : "Expand output", "expand-tool", "plain",
+      'id="tool-expand" aria-pressed="' + state.expanded + '"') : "", button("Close", "close-tool", "plain")) +
+    '</header>' + panels[state.tool]() : "";
   window.canvasMotion.render(nextToolMarkup, {
-    tool: state.tool, project: state.project, activity: state.activity,
+    tool: state.tool, expanded: state.expanded, project: state.project, activity: state.activity,
     selection: state.selected, agent: state.agent, review: state.reviewOpen,
     dockMarkup,
   });
+  if (state.tool) {
+    output.restore(tray, beforeOutput);
+    const input = tray.querySelector("#terminal-form input");
+    if (input && input !== beforeInput) input.value = terminal.draft;
+  }
   if (focusAction) {
     document.querySelector(focusAction)?.focus();
   } else if (!id("scope").open && oldAction) {
@@ -315,13 +347,17 @@ const actions = {
   },
   project() { state.project = !state.project; },
   theme() { state.light = !state.light; },
-  tool(b) { showTool(b.dataset.tool, b.closest("#tool-bar") !== null); },
+  tool(b) {
+    showTool(b.dataset.tool, b.closest("#tool-bar") !== null);
+    if (state.tool === "terminal") return "#terminal-form input";
+  },
+  "expand-tool"() { state.expanded = !state.expanded; return "#tool-expand"; },
   "close-tool"() {
     const current = state.tool;
-    state.tool = null;
+    showTool(null);
     return '#tool-bar [data-tool="' + current + '"]';
   },
-  source() { selectFile("Trail.kt"); return "#code button"; },
+  source() { state.expanded = false; selectFile("Trail.kt"); return "#code button"; },
   delegate() {
     if (state.agent === "running") {
       state.activity = true;
@@ -374,6 +410,10 @@ const actions = {
     state.staged = !state.staged;
     log("You", state.staged ? "Staged the Trail.kt hunk" : "Unstaged the Trail.kt hunk", "git");
   },
+  "git-view"(b) {
+    state.gitView = b.dataset.view;
+    return '#tool-sheet [data-view="' + state.gitView + '"]';
+  },
   emulator() { state.emulator = !state.emulator; if (!state.emulator) state.installed = false; },
   install() {
     if (!state.emulator || state.apk !== state.variant) return;
@@ -393,6 +433,9 @@ const actions = {
   reset() {
     [job, buildJob, renderJob].forEach(clearTimeout);
     state = structuredClone(initial);
+    terminal = newTerminal();
+    id("tool-sheet").inert = true;
+    output.clearPositions();
     id("files").querySelectorAll("details").forEach(details => { details.open = true; });
   },
 };
@@ -420,7 +463,6 @@ document.addEventListener("submit", event => {
     state.agent = "running";
     state.agentBase = state.revision;
     state.reviewOpen = false;
-    state.inspectedPatch = false;
     state.task = instruction;
     id("scope").close();
     log("You", "Delegated Trail.kt:5–8 to the sample agent", "source");
@@ -436,12 +478,27 @@ document.addEventListener("submit", event => {
     const command = String(new FormData(event.target).get("command")).trim();
     if (!command) return;
     const status = state.staged ? "1 staged change" : state.savedChange ? "1 unstaged change" : "Working tree clean";
-    if (command === "clear") state.terminal = [];
-    else state.terminal.push("$ " + command, command === "pwd" ? "/workspace/Trails" :
-      command === "git status" ? "On branch main · " + status : "Sample commands: pwd, git status, clear");
-    state.terminal = state.terminal.slice(-12);
+    const responses = {
+      pwd: () => ["/workspace/Trails"],
+      "git status": () => ["On branch main · " + status],
+      "git log --oneline": output.history,
+      "./gradlew :app:assembleDemoDebug": () => output.gradle("demoDebug", state.savedChange ? "passed" : "failed").slice(1),
+      help: () => ["Sample commands", "pwd", "git status", "git log --oneline", "./gradlew :app:assembleDemoDebug", "clear"],
+    };
+    if (command === "clear") terminal.lines = [];
+    else {
+      const response = Object.hasOwn(responses, command) ? responses[command]() : ["Type help for the sample commands."];
+      terminal.lines.push("$ " + command, ...response);
+      terminal.lines = terminal.lines.slice(-output.terminalLimit);
+    }
+    terminal.history.push(command);
+    terminal.history = terminal.history.slice(-80);
+    terminal.cursor = null;
+    terminal.savedDraft = "";
     event.target.reset();
     update("#terminal-form input");
+    const scrollback = id("tool-sheet").querySelector(".output-scroll");
+    scrollback.scrollTop = scrollback.scrollHeight;
   }
 });
 document.addEventListener("change", event => {
@@ -454,13 +511,22 @@ document.addEventListener("change", event => {
 });
 document.addEventListener("keydown", event => {
   if (id("scope").open) return;
+  if (event.target.matches?.("#terminal-form input") && ["ArrowUp", "ArrowDown"].includes(event.key) && terminal.history.length) {
+    event.preventDefault();
+    const end = terminal.history.length;
+    if (terminal.cursor === null) terminal.savedDraft = event.target.value;
+    const offset = event.key === "ArrowUp" ? -1 : 1;
+    terminal.cursor = Math.max(0, Math.min(end, (terminal.cursor ?? end) + offset));
+    event.target.value = terminal.cursor === end ? terminal.savedDraft : terminal.history[terminal.cursor];
+    return;
+  }
   if (event.key === "Escape" && event.target.closest("#inline-review")) {
     event.preventDefault();
     update(actions["close-review"]());
   }
   if (event.key === "Escape" && state.tool && id("tool-sheet").contains(event.target)) {
     event.preventDefault();
-    update(actions["close-tool"]());
+    update(state.expanded ? actions["expand-tool"]() : actions["close-tool"]());
   }
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
     event.preventDefault();
