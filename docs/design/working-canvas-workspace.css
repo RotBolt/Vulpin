@@ -1,0 +1,113 @@
+/* Tool panes occupy grid tracks. The dock floats below the work surfaces. */
+body:is([data-study=stack], [data-study=split]) {
+  --canvas: #10141a; --plane: #161c24; --paper: #12171e; --card: #1b232e;
+  --line: #334051; --text: #f0f4f9; --muted: #adbac9; --faint: #98a7b7;
+  --control: #2a3543; --control-end: #1b2530; --hover: #344357;
+  --risk: #ffb8af; --selection: #25384a; --accent: #abdcff; --accent-ink: #132739;
+  --lilac: #abd4f6; --cyan: #bce6ff; --coral: #ffcc9c; --shadow: #06091166;
+}
+body[data-study=split] {
+  --canvas: #191724; --plane: #211e31; --paper: #191724; --card: #25243a;
+  --line: #45405e; --selection: #313252; --accent: #d5cdff; --accent-ink: #27223d;
+  --lilac: #c1b9fa; --control: #343453; --control-end: #29283e; --hover: #414263;
+}
+body.light:is([data-study=stack], [data-study=split]) {
+  --canvas: #e8eef5; --plane: #f2f6fb; --paper: #fcfdff; --card: #e6eef8;
+  --line: #b5c3d3; --text: #172534; --muted: #405267; --faint: #526278;
+  --control: #f4f8fd; --control-end: #e6eef7; --hover: #dbe8f5;
+  --risk: #9b382b; --selection: #dceafb; --accent: #b9dcfb; --accent-ink: #182c42;
+  --lilac: #28597c; --cyan: #225886; --coral: #814019; --shadow: #273f5b29;
+}
+body.light[data-study=split] {
+  --canvas: #edeaf4; --plane: #f2eff9; --paper: #fcfaff; --card: #ece7f7;
+  --line: #c5bdd7; --selection: #e7e2f6; --accent: #dcd1fa; --accent-ink: #302448;
+  --lilac: #574c83; --control: #faf7ff; --control-end: #ede7f8; --hover: #e8e0f6;
+}
+:is([data-study=stack], [data-study=split]) .workbench {
+  max-width: none; height: 100dvh; min-height: 0; padding: 6px 8px; gap: 5px; overflow: clip;
+}
+:is([data-study=stack], [data-study=split]) .top { min-height: 34px }
+:is([data-study=stack], [data-study=split]) .identity img { width: 24px; height: 24px }
+:is([data-study=stack], [data-study=split]) .identity strong { font-size: 14px }
+:is([data-study=stack], [data-study=split]) .identity span { font-size: 10px }
+:is([data-study=stack], [data-study=split]) .top-actions button { padding-block: 3px; border-radius: 7px; box-shadow: none }
+:is([data-study=stack], [data-study=split]) .canvas {
+  --project-track: clamp(125px, 15vw, 190px);
+  --activity-track: clamp(205px, 24vw, 340px);
+  grid-template-columns: var(--project-track) minmax(0, 1fr) var(--activity-track);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0; min-height: 0; border: 1px solid var(--line); border-radius: 7px; background: var(--line);
+}
+:is([data-study=stack], [data-study=split]) .canvas.no-files { --project-track: 0px }
+:is([data-study=stack], [data-study=split]) .canvas.no-activity { --activity-track: 0px }
+:is([data-study=stack], [data-study=split]) :is(.files, .source, .activity.sheet, .tool-sheet) {
+  min-height: 0; margin: 0; border: 0; border-radius: 0; box-shadow: none; max-height: none;
+}
+:is([data-study=stack], [data-study=split]) .files { grid-column: 1; grid-row: 1 / -1; align-self: stretch; border-right: 1px solid var(--line) }
+:is([data-study=stack], [data-study=split]) .source { grid-column: 2; grid-row: 1 }
+:is([data-study=stack], [data-study=split]) .editor-body { display: flex; flex-direction: column; min-height: 0 }
+:is([data-study=stack], [data-study=split]) :is(.source-header, .path, .source-status) { flex-shrink: 0 }
+:is([data-study=stack], [data-study=split]) .source-status { min-height: 22px; padding-block: 3px }
+:is([data-study=stack], [data-study=split]) .activity.sheet {
+  grid-column: 3; grid-row: 1; align-self: stretch; overflow: auto;
+  background: var(--plane); padding: 10px; border-left: 1px solid var(--line);
+}
+:is([data-study=stack], [data-study=split]) .agent-card { box-shadow: none; border-radius: 6px }
+:is([data-study=stack], [data-study=split]) .agent-card h1 { font-size: 19px }
+:is([data-study=stack], [data-study=split]) .tool-sheet {
+  width: auto; height: auto; padding: 5px 9px 7px; align-self: stretch;
+}
+:is([data-study=stack], [data-study=split]) .tool-sheet header { min-height: 28px; margin-bottom: 4px }
+:is([data-study=stack], [data-study=split]) .tool-sheet header strong { font-size: 14px }
+:is([data-study=stack], [data-study=split]) .tool-controls { margin-bottom: 5px }
+:is([data-study=stack], [data-study=split]) .output-scroll { border-radius: 4px }
+:is([data-study=stack], [data-study=split]) .lower { flex-shrink: 0; min-height: 39px }
+:is([data-study=stack], [data-study=split]) .tool-bar button { padding-block: 5px }
+
+:is([data-study=stack], [data-study=split]) .canvas.tool-open {
+  grid-template-rows: minmax(0, 1fr) 7px var(--tool-size, 43%);
+}
+:is([data-study=stack], [data-study=split]) .canvas.tool-open .tool-sheet {
+  grid-area: 3 / 2 / 4 / -1; justify-self: stretch; height: auto; max-height: none;
+}
+.tool-divider {
+  grid-area: 2 / 2 / 3 / -1; min-width: 0; min-height: 0; z-index: 3;
+  position: relative; cursor: row-resize; touch-action: none; background: var(--line);
+}
+.tool-divider::after {
+  content: ""; position: absolute; inset: 2px 0; margin: auto;
+  width: 36px; background: var(--faint); border-radius: 2px;
+}
+.tool-divider:hover, .tool-divider:focus-visible, .resizing .tool-divider {
+  background: color-mix(in srgb, var(--lilac) 42%, var(--line)); outline: none;
+}
+.tool-divider:focus-visible::after { background: var(--cyan) }
+.resizing { user-select: none }
+body:is([data-study=stack], [data-study=split]) .tool-sheet.expanded { inset: 0; border-radius: 6px }
+
+@media (min-width: 900px) {
+  body[data-study=split] .canvas.tool-open {
+    grid-template-columns: var(--project-track) minmax(0, 1fr) 7px var(--tool-size, 49%);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  body[data-study=split] .canvas.tool-open .tool-sheet { grid-area: 1 / 4 }
+  body[data-study=split] .canvas.tool-open .tool-divider { grid-area: 1 / 3; cursor: col-resize }
+  body[data-study=split] .canvas.tool-open .tool-divider::after { inset: 0 2px; width: auto; height: 36px }
+  body[data-study=split] .canvas.tool-open .activity {
+    position: absolute; grid-area: auto; top: 0; bottom: 0; right: 0;
+    width: min(340px, 42%); z-index: 4;
+  }
+}
+@media (max-width: 899px) {
+  :is([data-study=stack], [data-study=split]) .canvas { --project-track: 114px; grid-template-columns: var(--project-track) minmax(0,1fr) }
+  :is([data-study=stack], [data-study=split]) .canvas.no-files { --project-track: 0px }
+  :is([data-study=stack], [data-study=split]) .activity.sheet {
+    position: absolute; grid-area: auto; top: 0; bottom: 0; right: 0;
+    width: min(320px, 78%); z-index: 4;
+  }
+}
+@media (max-width: 470px) {
+  :is([data-study=stack], [data-study=split]) .canvas { --project-track: 84px }
+  :is([data-study=stack], [data-study=split]) .study-nav { order: 3 }
+  :is([data-study=stack], [data-study=split]) .study-nav a { padding-inline: 6px }
+}

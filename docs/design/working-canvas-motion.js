@@ -2,7 +2,7 @@
 
 window.canvasMotion = (() => {
   const byId = name => document.getElementById(name);
-  const studies = {lift: "Lift tray", follow: "Follow dock", rail: "Tool column"};
+  const studies = {stack: "Bottom split", split: "Side split"};
   let study;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const desktop = matchMedia("(min-width: 821px)");
@@ -14,11 +14,8 @@ window.canvasMotion = (() => {
   let previous;
   let toolMarkup = "";
   let dockPosition;
-  let trayPosition;
-  let trayHome = 0;
 
   const enabled = () => desktop.matches && !reduced.matches;
-  const clamp = (x, low, high) => Math.min(Math.max(x, low), high);
 
   // Exact solution of a unit-mass, underdamped spring. Retargeting samples the
   // previous position and velocity at the new event time before changing the goal.
@@ -70,65 +67,16 @@ window.canvasMotion = (() => {
     if (!frame) frame = requestAnimationFrame(tick);
   }
 
-  function paintTray([x, y]) {
-    tray.style.translate = x || y ? `${x}px ${y}px` : "";
-    tray.style.opacity = y > 0 ? clamp(1 - y / 52, 0, 1) : "";
-  }
-
-  function hideTray() {
-    tray.hidden = true;
-    delete tray.dataset.closing;
-    tray.replaceChildren();
-    toolMarkup = "";
-    trayPosition = undefined;
-    tray.style.removeProperty("translate");
-    tray.style.removeProperty("opacity");
-  }
-
-  function updateTray(markup, animate) {
-    if (!markup) {
-      tray.inert = true;
-      if (tray.hidden) return;
-      if (!animate || !trayPosition) {
-        springs.delete(tray);
-        hideTray();
-      } else if (!tray.dataset.closing) {
-        tray.dataset.closing = "true";
-        move(tray, trayPosition, [trayPosition[0], 43], paintTray, hideTray);
-      }
-      return;
-    }
-    delete tray.dataset.closing;
-    const wasHidden = tray.hidden;
-    tray.inert = false;
-    tray.hidden = false;
-    if (toolMarkup !== markup) {
-      tray.innerHTML = markup;
-      toolMarkup = markup;
-    }
-    const to = [trayHome, 0];
-    if (animate) {
-      const from = trayPosition ?? [trayHome, study === "lift" ? 38 : 27];
-      move(tray, wasHidden ? [trayHome, from[1] || 27] : from, to, paintTray);
-    } else {
-      springs.delete(tray);
-      paintTray(to);
-    }
-    trayPosition = to;
-  }
-
-  function aimDock(tool, animate) {
+  function aimDock(animate) {
     const button = dock.querySelector('[aria-pressed="true"]');
     if (!button || !desktop.matches) {
       springs.delete(marker);
       marker.hidden = true;
       dockPosition = undefined;
-      trayHome = 0;
       return;
     }
     const buttonRect = button.getBoundingClientRect();
     const dockRect = dock.getBoundingClientRect();
-    const canvasRect = byId("canvas").getBoundingClientRect();
     const offset = buttonRect.left - dockRect.left - dock.clientLeft;
     const to = [offset, buttonRect.width];
     const paint = ([x, width]) => {
@@ -142,10 +90,7 @@ window.canvasMotion = (() => {
       paint(to);
     }
     dockPosition = to;
-    const halfRange = Math.max(0, (canvasRect.width - 424) / 2);
-    trayHome = study === "follow" && tool && !tray.classList.contains("expanded")
-      ? clamp(buttonRect.left + buttonRect.width / 2 - canvasRect.left - canvasRect.width / 2, -halfRange, halfRange)
-      : 0;
+
   }
 
   function enter(node, x, y) {
@@ -162,13 +107,10 @@ window.canvasMotion = (() => {
     const expandedChanged = prior?.expanded !== state.expanded;
     tray.classList.toggle("expanded", state.expanded);
     const animate = Boolean(prior) && enabled() && !geometryChanged && !expandedChanged;
-    const oldHome = trayHome;
-    if (switchedTool || dockChanged || geometryChanged || expandedChanged) {
-      aimDock(state.tool, animate);
-    }
-    if (switchedTool || geometryChanged || expandedChanged || (state.tool && oldHome !== trayHome)) {
-      updateTray(markup, animate);
-    } else if (markup && markup !== toolMarkup) {
+    if (switchedTool || dockChanged || geometryChanged || expandedChanged) aimDock(animate);
+    tray.hidden = !markup;
+    tray.inert = !markup;
+    if (markup !== toolMarkup) {
       tray.innerHTML = markup;
       toolMarkup = markup;
     }
@@ -201,7 +143,7 @@ window.canvasMotion = (() => {
 
   function readStudy() {
     const requested = location.hash.slice(1);
-    study = Object.hasOwn(studies, requested) ? requested : "lift";
+    study = Object.hasOwn(studies, requested) ? requested : "stack";
     document.body.dataset.study = study;
     byId("study-label").textContent = studies[study] + " · Design prototype";
     document.querySelectorAll('.study-nav a[href^="#"]').forEach(link => {
@@ -209,6 +151,7 @@ window.canvasMotion = (() => {
       else link.removeAttribute("aria-current");
     });
     reflow();
+    document.dispatchEvent(new Event("canvaslayout"));
   }
 
   readStudy();

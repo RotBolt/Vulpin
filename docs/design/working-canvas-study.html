@@ -14,7 +14,7 @@
     h1 { font-size: clamp(28px, 4vw, 46px); letter-spacing: -.045em; line-height: 1.1; margin: 0 }
     h2 { font-size: 20px; margin: 0 }
     p { margin: 8px 0 14px }
-    .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 16px }
+    .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px }
     article { display: flex; flex-direction: column; padding: 14px; border: 1px solid #3e4b45; background: #202725; border-radius: 14px }
     img { width: 100%; height: auto; display: block; border-radius: 8px; border: 1px solid #3e4b45 }
     article a:first-child { margin-bottom: 14px }
@@ -28,30 +28,23 @@
 <body>
 <main>
   <header>
-    <h1>Three ways to open a tool</h1>
-    <p>Open Build, try Expand output, then switch to Terminal and press Enter to run a sample command. Use the links in the prototype header to compare designs with the same output still open.</p>
+    <h1>Two workspaces built around the tools</h1>
+    <p>Open Terminal, drag the divider, then switch to Build. Compare how much code and output you can work with at the same time.</p>
   </header>
   <div class="options">
     <article>
-      <a href="working-canvas-lift.png"><img src="working-canvas-lift.png" alt="Build tray below the editor" width="1280" height="820"></a>
-      <h2>Lift tray</h2>
-      <p>Build rises under the code. It gets dedicated room for output and gives the editor a shorter viewport.</p>
-      <a class="open" href="working-canvas.html#lift">Try Lift tray ↗</a>
+      <a href="working-canvas-bottom-split.png"><img src="working-canvas-bottom-split.png" alt="Terminal across the main workspace below the editor and Activity" width="1280" height="820"></a>
+      <h2>Bottom split</h2>
+      <p>Terminal and output stretch below the editor and Activity. Drag up for long logs or down to make more room for code.</p>
+      <a class="open" href="working-canvas.html#stack">Try Bottom split ↗</a>
     </article>
     <article>
-      <a href="working-canvas-follow.png"><img src="working-canvas-follow.png" alt="Build panel floating above its dock button" width="1280" height="820"></a>
-      <h2>Follow dock</h2>
-      <p>A small panel moves to the tool you select. The editor keeps its full size and the panel can cover its lower lines.</p>
-      <a class="open" href="working-canvas.html#follow">Try Follow dock ↗</a>
-    </article>
-    <article>
-      <a href="working-canvas-rail.png"><img src="working-canvas-rail.png" alt="Build docked beneath Activity in the right column" width="1280" height="820"></a>
-      <h2>Tool column</h2>
-      <p>Build rises below Activity. Code keeps its height and the tool shares the width of the right column.</p>
-      <a class="open" href="working-canvas.html#rail">Try Tool column ↗</a>
+      <a href="working-canvas-side-split.png"><img src="working-canvas-side-split.png" alt="Full-height Terminal right beside the Source editor" width="1280" height="820"></a>
+      <h2>Side split</h2>
+      <p>Code and output stay full height, with an adjustable divider between them. Open Activity from the header when you need it.</p>
+      <a class="open" href="working-canvas.html#split">Try Side split ↗</a>
     </article>
   </div>
-  <footer><a href="working-canvas-motion.mp4">Watch the original spring study</a></footer>
 </main>
 </body>
 </html>

@@ -21,7 +21,7 @@ const tools = {
 };
 const initial = {
   file: "Trail.kt", tabs: ["Trail.kt", "TrailTest.kt"], selected: true, revision: 14,
-  project: true, activity: true, tool: null, expanded: false, light: false, codeChange: null, savedChange: null,
+  project: true, activity: true, sideActivity: false, tool: null, expanded: false, light: false, codeChange: null, savedChange: null,
   agent: "idle", agentBase: null, task: "Fix the trail label", build: "failed",
   reviewOpen: false,
   variant: "demoDebug", installed: false, apk: null, emulator: true, staged: false,
@@ -49,6 +49,12 @@ const row = (...items) => '<div class="button-row">' + items.join("") + "</div>"
 const toolButton = (tool, label, cls = "tone") => button(label, "tool", cls, 'data-tool="' + tool + '"');
 const dirty = () => state.savedChange !== state.codeChange;
 const taskName = () => ":app:assemble" + state.variant[0].toUpperCase() + state.variant.slice(1);
+function activityIsOverlay() {
+  const study = document.body.dataset.study;
+  if (study !== "stack" && study !== "split") return false;
+  return !window.canvasSplit.isWide() || (study === "split" && Boolean(state.tool) && !state.expanded);
+}
+const activityVisible = () => activityIsOverlay() ? state.sideActivity : state.activity;
 
 function announce(message) {
   id("live").textContent = message;
@@ -236,14 +242,14 @@ function previewPanel() {
     row(button("Render saved source", "render-preview", "accent", state.preview === "running" ? "disabled" : ""));
 }
 function terminalPanel() {
-  return reportOutput("terminal", "Terminal scrollback", terminal.lines) +
-    '<form id="terminal-form" class="terminal-prompt"><span aria-hidden="true">$</span>' +
-    '<input name="command" aria-label="Terminal command. Press Enter to submit." placeholder="Type a command" maxlength="512" ' +
+  const prompt = '<form id="terminal-form" class="terminal-prompt"><span aria-hidden="true">trails %</span>' +
+    '<input name="command" aria-label="Terminal command. Press Enter to submit." maxlength="512" ' +
     'autocomplete="off" autocapitalize="off" spellcheck="false"></form>';
+  return reportOutput("terminal", "Terminal", terminal.lines, "", prompt);
 }
-function reportOutput(tool, label, lines, prefix = "") {
+function reportOutput(tool, label, lines, prefix = "", suffix = "") {
   return '<div class="output-scroll" role="region" tabindex="0" aria-label="' + label + '" data-output="' + tool + '">' +
-    prefix + '<pre>' + esc(lines.join("\n")) + '</pre></div>';
+    prefix + (lines.length ? '<pre>' + esc(lines.join("\n")) + '</pre>' : '') + suffix + '</div>';
 }
 const panels = {build: buildPanel, git: gitPanel, kotlin: kotlinPanel, devices: devicePanel, preview: previewPanel, terminal: terminalPanel};
 
@@ -259,17 +265,19 @@ function update(focusAction) {
   const oldFile = last?.dataset.file;
   document.body.classList.toggle("light", state.light);
   id("theme").textContent = state.light ? "Dark mode" : "Light mode";
+  const showActivity = activityVisible();
   id("canvas").classList.toggle("no-files", !state.project);
-  id("canvas").classList.toggle("no-activity", !state.activity);
+  id("canvas").classList.toggle("no-activity", !showActivity);
+  id("canvas").classList.toggle("tool-open", Boolean(state.tool) && !state.expanded);
   id("files").hidden = !state.project;
-  id("activity").hidden = !state.activity;
+  id("activity").hidden = !showActivity;
   for (const region of ["files", "source", "activity"]) id(region).inert = state.expanded;
   document.querySelector(".top [data-action=project]").setAttribute("aria-expanded", state.project);
-  id("activity-toggle").setAttribute("aria-expanded", state.activity);
+  id("activity-toggle").setAttribute("aria-expanded", showActivity);
   id("activity-toggle").dataset.state = state.agent;
   id("activity-toggle").textContent = state.agent === "running" ? "Activity · running" : "Activity";
   const review = id("review-toggle");
-  review.hidden = !canReview() || state.activity;
+  review.hidden = !canReview() || (showActivity && !state.expanded);
   review.dataset.state = state.agent;
   review.setAttribute("aria-expanded", state.reviewOpen && state.file === "Trail.kt");
   review.textContent = state.agent === "ready" ? "Review patch" : state.agent === "stale" ? "Patch · source changed" : "Patch · applied";
@@ -283,10 +291,11 @@ function update(focusAction) {
       'id="tool-expand" aria-pressed="' + state.expanded + '"') : "", button("Close", "close-tool", "plain")) +
     '</header>' + panels[state.tool]() : "";
   window.canvasMotion.render(nextToolMarkup, {
-    tool: state.tool, expanded: state.expanded, project: state.project, activity: state.activity,
+    tool: state.tool, expanded: state.expanded, project: state.project, activity: showActivity && !state.expanded,
     selection: state.selected, agent: state.agent, review: state.reviewOpen,
     dockMarkup,
   });
+  window.canvasSplit.sync(Boolean(state.tool) && !state.expanded);
   if (state.tool) {
     output.restore(tray, beforeOutput);
     const input = tray.querySelector("#terminal-form input");
@@ -333,17 +342,24 @@ function build() {
 const actions = {
   file(b) { selectFile(b.dataset.file); },
   select() { state.selected = !state.selected; },
-  activity() { state.activity = !state.activity; return "#activity-toggle"; },
+  activity() {
+    if (state.expanded) state.expanded = false;
+    if (activityIsOverlay()) state.sideActivity = !state.sideActivity;
+    else state.activity = !state.activity;
+    return "#activity-toggle";
+  },
   review(b) {
     if (!canReview()) return;
     if (b.id === "review-toggle" && b.getAttribute("aria-expanded") === "true") return actions["close-review"]();
+    state.expanded = false;
+    state.sideActivity = false;
     state.reviewOpen = true;
     selectFile("Trail.kt");
     return "#inline-review";
   },
   "close-review"() {
     state.reviewOpen = false;
-    return state.activity ? "#activity [data-action=review]" : "#review-toggle";
+    return activityVisible() ? "#activity [data-action=review]" : "#review-toggle";
   },
   project() { state.project = !state.project; },
   theme() { state.light = !state.light; },
@@ -360,7 +376,8 @@ const actions = {
   source() { state.expanded = false; selectFile("Trail.kt"); return "#code button"; },
   delegate() {
     if (state.agent === "running") {
-      state.activity = true;
+      if (activityIsOverlay()) state.sideActivity = true;
+      else state.activity = true;
       return "#activity [data-action=cancel-agent]";
     }
     selectFile("Trail.kt");
@@ -488,7 +505,7 @@ document.addEventListener("submit", event => {
     if (command === "clear") terminal.lines = [];
     else {
       const response = Object.hasOwn(responses, command) ? responses[command]() : ["Type help for the sample commands."];
-      terminal.lines.push("$ " + command, ...response);
+      terminal.lines.push("trails % " + command, ...response);
       terminal.lines = terminal.lines.slice(-output.terminalLimit);
     }
     terminal.history.push(command);
@@ -534,4 +551,5 @@ document.addEventListener("keydown", event => {
     update();
   }
 });
+document.addEventListener("canvaslayout", () => update());
 update();

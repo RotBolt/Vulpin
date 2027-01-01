@@ -6,8 +6,10 @@
   <title>Vulpin · Working canvas</title>
   <link rel="stylesheet" href="working-canvas.css">
   <link rel="stylesheet" href="working-canvas-motion.css">
+  <link rel="stylesheet" href="working-canvas-workspace.css">
   <script defer src="working-canvas-motion.js"></script>
   <script defer src="working-canvas-output.js"></script>
+  <script defer src="working-canvas-split.js"></script>
   <script defer src="working-canvas.js"></script>
 </head>
 <body>
@@ -15,12 +17,11 @@
   <header class="top">
     <div class="identity">
       <img src="../brand/vulpin/vulpin-icon.png" alt="" width="34" height="34">
-      <div><strong>Vulpin</strong><span id="study-label">Lift tray · Design prototype</span></div>
+      <div><strong>Vulpin</strong><span id="study-label">Bottom split · Design prototype</span></div>
     </div>
     <nav class="study-nav" aria-label="Compare workspace designs">
-      <a href="#lift" aria-current="page">Lift tray</a>
-      <a href="#follow">Follow dock</a>
-      <a href="#rail">Tool column</a>
+      <a href="#stack" aria-current="page">Bottom split</a>
+      <a href="#split">Side split</a>
       <a class="study-overview" href="working-canvas-study.html">Overview ↗</a>
     </nav>
     <div class="top-actions">
@@ -62,6 +63,8 @@
 
     <aside class="activity sheet" id="activity" aria-label="Task and activity"></aside>
 
+    <div id="tool-divider" class="tool-divider" role="separator" tabindex="0"
+      aria-label="Resize tool area" aria-controls="tool-sheet" hidden></div>
     <section id="tool-sheet" class="tool-sheet sheet" aria-label="Active tool" hidden></section>
   </div>
 

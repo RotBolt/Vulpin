@@ -2,7 +2,9 @@
 
 [Try the interactive Trails prototype](working-canvas.html). [Editing](working-canvas-editing.png) · [Reviewing a returned patch](working-canvas-review.png)
 
-Switch among tool concepts using the prototype header or open the [workspace design study](working-canvas-study.html) for the comparison. The [earlier review experiments](review-experiments.md) preserve the evidence that led to inline review for small patches.
+Switch between **Bottom split** and **Side split** in the prototype header, or open the [workspace design study](working-canvas-study.html) for the comparison. Drag the divider to size the active tool, or focus the divider and use the arrow keys. Home and End move to the nearest size limit. The [earlier review experiments](review-experiments.md) preserve the evidence that led to inline review for small patches.
+
+Terminal places its prompt at the end of the scrollback. Type and press Enter in the terminal surface. The browser prototype uses sample commands. The macOS app runs a workspace-scoped PTY shell.
 
 ## Decision
 

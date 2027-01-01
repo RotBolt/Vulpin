@@ -2,6 +2,11 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2027-01-01 · Resizable workspace designs
+
+- Started at `bee65c1`. Replaced three fixed tool treatments with [a bottom split and a side split](design/working-canvas-study.html). Both keep the floating action bar and give tools a bounded work area that resizes directly with a divider. Terminal now draws the prompt in the scrollback region. The native PTY implementation is unchanged.
+- At 1280 × 820, Chrome verified a drag from 309 to 475 px of bottom tool height and from 619 to 791 px of side tool width. The output element and unsent terminal command survived resize. Also checked keyboard resizing, tool and layout switching, narrow fallback, Enter submission, and the simulated review-to-build workflow. Native footprint and latency remain open for the eventual GPUI layout.
+
 ## 2027-01-01 · Design navigation and long tool output
 
 - Started at `c386664`. Added links in the prototype header to switch the three concepts while preserving the current workspace state. Build, Kotlin, Git, and Terminal now have independently scrollable output with an expanded view. Git has dedicated history and diff reports. Terminal takes commands with Enter, recalls previous commands, and caps its scrollback at 800 lines.

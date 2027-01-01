@@ -80,7 +80,7 @@ window.canvasOutput = (() => {
   return {
     hasReport: tool => reports.has(tool),
     history, commitDiff, gradle, kotlin, remember, restore,
-    initialTerminal: () => ["$ git log --oneline", ...history()],
+    initialTerminal: () => ["trails % git log --oneline", ...history()],
     terminalLimit,
     clearPositions: () => scroll.clear(),
   };

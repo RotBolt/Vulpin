@@ -23,6 +23,8 @@ Open Android and KMP projects without waiting for indexing or Gradle. Support Ko
 
 Keep the folder tree in an optional left sidebar. Git, Build, Kotlin, Devices, Preview and Terminal open in a bottom dock independently of the tree. Agent proposals open beside the editor when space permits and use a stacked view in narrower windows.
 
+Tool areas use the available workspace and resize without interrupting a tool session. Keep the floating action bar for access. Terminal uses a normal PTY shell with its prompt in the terminal surface.
+
 Provide definition and usage lookup, symbol navigation, diagnostics, completion, refactoring and contextual actions. Load language intelligence on demand. Evaluate existing Kotlin language servers and analysis tooling against real Android and KMP projects, licensing, accuracy, resource use and limitations before choosing an implementation. Editing must remain useful if analysis fails.
 
 ## Shared workspace and agents

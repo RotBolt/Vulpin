@@ -1,6 +1,6 @@
-# Working canvas motion study
+# Earlier working canvas motion study
 
-[Open the interactive prototype](working-canvas.html) · [Compare screenshots](working-canvas-study.html) · [Watch the original spring study](working-canvas-motion.mp4). Use **Lift tray**, **Follow dock**, or **Tool column** in the prototype header to switch the design with the current tool open. The study links are for comparison. The prototypes use the same six tools, left Project tree, and right Activity.
+This records the three concepts from `bee65c1`. The [current study](working-canvas-study.html) compares resizable work surfaces. [Watch the original spring study](working-canvas-motion.mp4).
 
 | Treatment | Where tools open | Trade-off |
 | --- | --- | --- |
