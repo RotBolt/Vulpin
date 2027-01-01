@@ -57,7 +57,7 @@ fun main(args: Array<String>) {
             val success: Boolean
             val time = measureTimeMillis { success = render(source, classpath, plugin) }
             println("Compile and render took ${time} ms")
-            println(if (success) "STRAND_PREVIEW_OK" else "STRAND_PREVIEW_FAILED")
+            println(if (success) "VULPIN_PREVIEW_OK" else "VULPIN_PREVIEW_FAILED")
             System.out.flush()
         }
     } finally {

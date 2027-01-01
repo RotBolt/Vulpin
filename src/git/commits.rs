@@ -209,7 +209,7 @@ mod tests {
     fn fixture() -> Repo {
         let r = Repo::new();
         for (key, value) in [
-            ("user.name", "Strand"),
+            ("user.name", "Vulpin"),
             ("user.email", "dev@example.invalid"),
             ("commit.gpgSign", "false"),
             ("core.hooksPath", ".git/hooks"),

@@ -91,15 +91,17 @@ impl PreviewSession {
         {
             self.worker = None;
             let dir = tempfile::Builder::new()
-                .prefix("strand-preview-")
+                .prefix("vulpin-preview-")
                 .tempdir()?;
-            let mut param = OsString::from("-Dstrand.preview.session=");
+            let (task, property) =
+                if project.declares_root_gradle_task("vulpinComposePreviewWorker") {
+                    (":vulpinComposePreviewWorker", "-Dvulpin.preview.session=")
+                } else {
+                    (":strandComposePreviewWorker", "-Dstrand.preview.session=")
+                };
+            let mut param = OsString::from(property);
             param.push(dir.path());
-            let bootstrap = project.run_gradle_args(
-                &[&param, ":strandComposePreviewWorker".as_ref()],
-                cancel,
-                &mut emit,
-            )?;
+            let bootstrap = project.run_gradle_args(&[&param, task.as_ref()], cancel, &mut emit)?;
             if !bootstrap.success || cancel.load(Ordering::Acquire) {
                 return Ok((bootstrap, None));
             }
@@ -174,7 +176,7 @@ impl Worker {
         let child = Arc::new(Mutex::new(child));
         let wait = child.clone();
         if let Err(error) = thread::Builder::new()
-            .name("strand-preview-reaper".into())
+            .name("vulpin-preview-reaper".into())
             .spawn(move || {
                 while matches!(wait.lock().map(|mut child| child.try_wait()), Ok(Ok(None))) {
                     thread::sleep(Duration::from_millis(250));
@@ -292,8 +294,10 @@ impl Worker {
                         if *byte == b'\n' {
                             let text = String::from_utf8_lossy(&pending);
                             match text.trim_end() {
-                                "STRAND_PREVIEW_OK" => return Ok(true),
-                                "STRAND_PREVIEW_FAILED" => return Ok(false),
+                                "VULPIN_PREVIEW_OK" | "STRAND_PREVIEW_OK" => return Ok(true),
+                                "VULPIN_PREVIEW_FAILED" | "STRAND_PREVIEW_FAILED" => {
+                                    return Ok(false);
+                                }
                                 other => line(other),
                             }
                             pending.clear();
@@ -338,7 +342,7 @@ mod tests {
 
     #[test]
     fn worker_refreshes_edited_source_and_recovers_after_compile_failure() {
-        let Some(root) = std::env::var_os("STRAND_COMPOSE_TEST") else {
+        let Some(root) = std::env::var_os("VULPIN_COMPOSE_TEST") else {
             return;
         };
         let project = Project::open(root).unwrap();

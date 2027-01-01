@@ -2,7 +2,7 @@
 use super::*;
 use gpui_kit::component::scroll::Scrollbar;
 use std::ops::Range;
-use strand::git::{blame, log};
+use vulpin::git::{blame, log};
 
 enum Read {
     Log,
@@ -576,7 +576,7 @@ mod tests {
     use std::{fs, path::Path, process::Command};
     #[gpui_kit::test]
     fn inspect_commit_and_line_then_return_to_live_tab(cx: &mut TestAppContext) {
-        let root = std::env::temp_dir().join(format!("strand-attribution-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("vulpin-attribution-{}", std::process::id()));
         fs::create_dir(&root).unwrap();
         let git = |args: &[&str]| {
             let mut cmd = Command::new("git");
@@ -590,9 +590,9 @@ mod tests {
                 .env("GIT_CONFIG_GLOBAL", "/dev/null")
                 .args([
                     "-c",
-                    "user.name=Strand",
+                    "user.name=Vulpin",
                     "-c",
-                    "user.email=strand@example.invalid",
+                    "user.email=vulpin@example.invalid",
                     "-c",
                     "core.hooksPath=/dev/null",
                     "-c",

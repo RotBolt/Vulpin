@@ -1,6 +1,6 @@
 use super::*;
 use std::sync::Mutex;
-use strand::build::PreviewSession;
+use vulpin::build::PreviewSession;
 
 #[derive(Default)]
 pub(super) struct Preview {

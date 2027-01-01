@@ -8,7 +8,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
 };
-use strand::{buffer::Revision, kotlin::Results};
+use vulpin::{buffer::Revision, kotlin::Results};
 
 #[cfg(unix)]
 #[path = "kotlin_rename.rs"]
@@ -29,7 +29,7 @@ pub(super) struct Lookup {
 enum Output {
     Hits(Results, bool),
     #[cfg(unix)]
-    Rename(strand::compiler::ReferenceReport),
+    Rename(vulpin::compiler::ReferenceReport),
 }
 
 impl Drop for Lookup {

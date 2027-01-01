@@ -1,7 +1,7 @@
 //! Review compiler-resolved edits before applying one undoable buffer change.
 use super::*;
 use gpui_kit::component::input::{Input, InputState};
-use strand::compiler::ReferenceReport;
+use vulpin::compiler::ReferenceReport;
 
 pub(super) struct Review {
     input: Entity<InputState>,

@@ -159,7 +159,7 @@ mod tests {
 
     fn fixture(test: impl FnOnce(&Project, &mut Buffer)) {
         let root = std::env::temp_dir().join(format!(
-            "strand-buffer-{}-{}",
+            "vulpin-buffer-{}-{}",
             std::process::id(),
             crate::TEMP.fetch_add(1, Ordering::Relaxed)
         ));

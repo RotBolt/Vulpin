@@ -36,6 +36,29 @@ pub struct GradleModule {
 }
 
 impl Project {
+    #[cfg(all(unix, feature = "desktop"))]
+    pub(crate) fn declares_root_gradle_task(&self, name: &str) -> bool {
+        let Ok(Some(script)) = self.script(Path::new(""), "build") else {
+            return false;
+        };
+        if !self
+            .resolve(&script)
+            .and_then(|path| path.metadata())
+            .is_ok_and(|meta| meta.len() <= SCRIPT_BYTES)
+        {
+            return false;
+        }
+        let Ok(file) = self.read(&script) else {
+            return false;
+        };
+        let mut root = GradleModule {
+            path: ":".into(),
+            ..Default::default()
+        };
+        root.suggest(&tokens(&file.saved));
+        root.tasks.iter().any(|task| task == name)
+    }
+
     pub fn discover_gradle(&self) -> io::Result<Option<GradleProject>> {
         let root = Path::new("");
         let settings = self.script(root, "settings")?;
@@ -501,7 +524,7 @@ mod tests {
 
     fn fixture(check: impl FnOnce(&Project)) {
         let dir = std::env::temp_dir().join(format!(
-            "strand-gradle-{}-{}",
+            "vulpin-gradle-{}-{}",
             std::process::id(),
             crate::TEMP.fetch_add(1, Ordering::Relaxed)
         ));

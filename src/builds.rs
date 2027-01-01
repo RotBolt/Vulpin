@@ -20,8 +20,8 @@ use std::{
     },
     time::{Duration, SystemTime},
 };
-use strand::sync::SyncModel;
-use strand::{
+use vulpin::sync::SyncModel;
+use vulpin::{
     build::{BuildEvent, BuildResult, Diagnostic, PreviewSession, Severity},
     gradle::GradleProject,
 };
@@ -45,7 +45,7 @@ enum Page {
 
 #[derive(Default)]
 pub(super) struct Builds {
-    variants: Vec<strand::sync::Variant>,
+    variants: Vec<vulpin::sync::Variant>,
     active: Option<usize>,
     analysis: semantic::Inspection,
     preview: preview::Preview,
@@ -260,7 +260,7 @@ impl Studio {
         let start = Instant::now();
         // Backpressure on a dedicated thread never blocks the UI executor.
         let worker = std::thread::Builder::new()
-            .name("strand-gradle".into())
+            .name("vulpin-gradle".into())
             .spawn(move || {
                 let emit = |event| {
                     if !flag.load(Ordering::Relaxed) {
@@ -615,13 +615,13 @@ impl Builds {
                 )
                 .child(
                     workbench::control("kotlin-caret-usages", "Find usages").on_click(
-                        cx.listener(|s, _, w, cx| s.kotlin(strand::kotlin::Query::Usages, w, cx)),
+                        cx.listener(|s, _, w, cx| s.kotlin(vulpin::kotlin::Query::Usages, w, cx)),
                     ),
                 )
                 .child(
                     workbench::control("kotlin-caret-definition", "Definition").on_click(
                         cx.listener(|s, _, w, cx| {
-                            s.kotlin(strand::kotlin::Query::Definition, w, cx)
+                            s.kotlin(vulpin::kotlin::Query::Definition, w, cx)
                         }),
                     ),
                 );

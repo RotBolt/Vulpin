@@ -8,7 +8,7 @@ For a CLI run, pass an absolute destination in a new temporary directory.
 
 ```sh
 output=$(mktemp -d)
-gradle -Dstrand.preview.output="$output/frame.png" :strandComposePreview
+gradle -Dvulpin.preview.output="$output/frame.png" :vulpinComposePreview
 ```
 
 The adapter redirects the screenshot engine's recording arguments into temporary storage. It checks for exactly one frame and uses the project's compiled Android resources. It depends on the pinned AGP task and engine arguments, which are experimental. For supported versions and setup, see [Android screenshot testing with test suites](https://developer.android.com/studio/preview/compose-screenshot-testing-with-testsuites).

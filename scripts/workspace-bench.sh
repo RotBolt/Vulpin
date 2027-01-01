@@ -5,8 +5,8 @@ mkdir -p target
 temp=$(mktemp -d "$PWD/target/workspace-bench.XXXXXXXX")
 trap 'rm -rf "$temp"' EXIT
 mkdir "$temp/fixture"
-rustc --edition 2024 -O --crate-type lib --crate-name strand src/lib.rs -o "$temp/libstrand.rlib"
-rustc --edition 2024 -O scripts/workspace-bench.rs --extern "strand=$temp/libstrand.rlib" -o "$temp/bench"
+rustc --edition 2024 -O --crate-type lib --crate-name vulpin src/lib.rs -o "$temp/libvulpin.rlib"
+rustc --edition 2024 -O scripts/workspace-bench.rs --extern "vulpin=$temp/libvulpin.rlib" -o "$temp/bench"
 python3 - "$temp" <<'PY'
 import resource
 import subprocess

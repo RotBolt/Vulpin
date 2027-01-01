@@ -1,6 +1,6 @@
 //! Gradle evaluation is explicit. Only publish a complete, successful sync.
 use super::*;
-use strand::sync::Variant;
+use vulpin::sync::Variant;
 
 impl Studio {
     pub(crate) fn show_build_tasks(&mut self, w: &mut Window, cx: &mut Context<Self>) {

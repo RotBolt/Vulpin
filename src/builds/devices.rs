@@ -1,6 +1,6 @@
 //! Window-owned emulator handles survive Gradle syncs and branch changes.
 use super::*;
-use strand::android::{self, Emulator, Sdk, Target};
+use vulpin::android::{self, Emulator, Sdk, Target};
 
 #[derive(Default)]
 pub(crate) struct Devices {

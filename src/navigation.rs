@@ -222,7 +222,7 @@ mod tests {
     fn fixture(test: impl FnOnce(&Project)) {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let root = std::env::temp_dir().join(format!(
-            "strand-navigation-{}-{}",
+            "vulpin-navigation-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));

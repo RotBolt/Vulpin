@@ -7,11 +7,11 @@ import org.gradle.api.artifacts.result.ResolvedDependencyResult
 
 def android = []
 def kmpAndroid = [:]
-def modelTask = "strandToolingModel"
-def selection = System.getProperty("strand.sync.task")
-def report = new File(System.getProperty("strand.sync.dir"), "model.json")
+def modelTask = "vulpinToolingModel"
+def selection = System.getProperty("vulpin.sync.task")
+def report = new File(System.getProperty("vulpin.sync.dir"), "model.json")
 def requireLimit = { count, max, what ->
-    if (count > max) throw new GradleException("Strand sync limit exceeded for " + what)
+    if (count > max) throw new GradleException("Vulpin sync limit exceeded for " + what)
 }
 def taskPath = { project, name -> project.path == ":" ? (":" + name) : (project.path + ":" + name) }
 def paths = { files -> files.collect { it.absoluteFile.toPath().normalize().toString() }.unique() }
@@ -127,7 +127,7 @@ gradle.beforeProject { p ->
             def rows = result.variants
             def active = selection ?: defaults.find() ?: rows.find { it.application_id }?.task ?: rows.find()?.task
             def chosen = rows.find { it.task == active }
-            if (active && !chosen) throw new GradleException("Selected Strand variant no longer exists")
+            if (active && !chosen) throw new GradleException("Selected Vulpin variant no longer exists")
             result.selected = active
             if (chosen) {
                 def compile = kotlinTasks[active]?.call()

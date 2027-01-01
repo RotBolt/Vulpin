@@ -1,4 +1,4 @@
-//! Discover Git worktrees and manage only checkouts created by Strand.
+//! Discover Git worktrees and manage only checkouts created by Vulpin.
 use super::*;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -9,25 +9,34 @@ pub struct Tree {
     head: Vec<u8>,
 }
 
-const MARKER: &str = "strand-worktree-v1";
+const MARKER: &str = "vulpin-worktree-v1";
+const LEGACY_MARKER: &str = "strand-worktree-v1";
 
-fn storage() -> io::Result<PathBuf> {
+fn storage() -> io::Result<[PathBuf; 2]> {
     let home = std::env::home_dir().ok_or_else(|| io::Error::other("No home directory"))?;
-    let folder = if cfg!(target_os = "macos") {
-        "Library/Application Support/Strand/Worktrees"
+    let folders = if cfg!(target_os = "macos") {
+        [
+            "Library/Application Support/Vulpin/Worktrees",
+            "Library/Application Support/Strand/Worktrees",
+        ]
     } else {
-        ".local/share/strand/worktrees"
+        [
+            ".local/share/vulpin/worktrees",
+            ".local/share/strand/worktrees",
+        ]
     };
-    Ok(home.canonicalize()?.join(folder))
+    let home = home.canonicalize()?;
+    Ok(folders.map(|folder| home.join(folder)))
 }
 
-/// Include existing checkouts created outside Strand, even if the user has
+/// Include existing checkouts created outside Vulpin, even if the user has
 /// not created the managed worktree directory.
 pub fn list(root: &Path) -> io::Result<Vec<Tree>> {
-    discover(&root.canonicalize()?, &storage()?)
+    let [current, previous] = storage()?;
+    discover(&root.canonicalize()?, &[&current, &previous])
 }
 
-fn discover(root: &Path, base: &Path) -> io::Result<Vec<Tree>> {
+fn discover(root: &Path, bases: &[&Path]) -> io::Result<Vec<Tree>> {
     private_dir(root)?;
     let bytes = read_git(
         worktree(root).args(["worktree", "list", "--porcelain", "-z"]),
@@ -57,7 +66,7 @@ fn discover(root: &Path, base: &Path) -> io::Result<Vec<Tree>> {
             && !locked
             && branch.is_some()
             && !head.is_empty()
-            && owned(&path, base).unwrap_or(false);
+            && bases.iter().any(|base| owned(&path, base).unwrap_or(false));
         result.push(Tree {
             path,
             branch: branch.unwrap_or_else(|| "(detached)".into()),
@@ -80,8 +89,16 @@ fn owned(path: &Path, base: &Path) -> io::Result<bool> {
     {
         return Ok(false);
     }
-    let marker = private_dir(path)?.join(MARKER);
-    if !marker.symlink_metadata()?.is_file() {
+    let dir = private_dir(path)?;
+    let mut marker = dir.join(MARKER);
+    let metadata = match marker.symlink_metadata() {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            marker = dir.join(LEGACY_MARKER);
+            marker.symlink_metadata()?
+        }
+        result => result?,
+    };
+    if !metadata.is_file() {
         return Ok(false);
     }
     let mut receipt = Vec::new();
@@ -92,11 +109,11 @@ fn owned(path: &Path, base: &Path) -> io::Result<bool> {
 /// Start a new branch at the current commit. Never copy local edits or reset
 /// an existing branch.
 pub fn create(root: &Path, branch: &str) -> io::Result<PathBuf> {
-    create_in(&root.canonicalize()?, branch, &storage()?)
+    create_in(&root.canonicalize()?, branch, &storage()?[0])
 }
 
 fn create_in(root: &Path, branch: &str, base: &Path) -> io::Result<PathBuf> {
-    let trees = discover(root, base)?;
+    let trees = discover(root, &[base])?;
     branches::validate_name(root, branch)?;
     if trees.iter().any(|t| base.starts_with(&t.path)) {
         return Err(io::Error::other(
@@ -142,11 +159,17 @@ fn create_in(root: &Path, branch: &str, base: &Path) -> io::Result<PathBuf> {
 /// Keep the branch. Refuse to remove the active, foreign, locked, detached,
 /// changed or dirty checkout, even if its path matched an earlier selection.
 pub fn remove(root: &Path, tree: &Tree) -> io::Result<()> {
-    remove_in(&root.canonicalize()?, tree, &storage()?)
+    let bases = storage()?;
+    let base = bases
+        .iter()
+        .find(|base| tree.path.parent() == Some(base.as_path()))
+        .ok_or_else(stale)?;
+    remove_in(&root.canonicalize()?, tree, base)
 }
 
 fn remove_in(root: &Path, tree: &Tree, base: &Path) -> io::Result<()> {
-    if !tree.managed || tree.path == root || !discover(root, base)?.contains(tree) {
+    let bases = [base];
+    if !tree.managed || tree.path == root || !discover(root, &bases)?.contains(tree) {
         return Err(stale());
     }
     let path = &tree.path;
@@ -173,7 +196,7 @@ fn remove_in(root: &Path, tree: &Tree, base: &Path) -> io::Result<()> {
             "Worktree has changes, untracked or ignored files",
         ));
     }
-    if !discover(root, base)?.contains(tree) {
+    if !discover(root, &bases)?.contains(tree) {
         return Err(stale());
     }
     read_git(
@@ -205,7 +228,7 @@ mod tests {
         let path = create_in(&repo.0, "fix/loop", &base.0).unwrap();
         assert_eq!(path.parent(), Some(base.0.as_path()));
         assert_eq!(fs::read(path.join("a.kt")).unwrap(), b"base");
-        let trees = discover(&path, &base.0).unwrap();
+        let trees = discover(&path, &[&base.0]).unwrap();
         assert_eq!(trees.len(), 2);
         let tree = trees.iter().find(|t| t.path == path).unwrap();
         assert!(tree.managed);
@@ -226,6 +249,22 @@ mod tests {
     }
 
     #[test]
+    fn earlier_managed_checkout_is_recognized_and_removable() {
+        let (repo, previous) = fixture();
+        let current = Repo::new();
+        let path = create_in(&repo.0, "earlier", &previous.0).unwrap();
+        let private = private_dir(&path).unwrap();
+        fs::rename(private.join(MARKER), private.join(LEGACY_MARKER)).unwrap();
+        let entries = discover(&repo.0, &[&current.0, &previous.0]).unwrap();
+        let tree = entries.iter().find(|tree| tree.path == path).unwrap();
+        assert!(tree.managed);
+        assert!(remove_in(&repo.0, tree, &current.0).is_err());
+        remove_in(&repo.0, tree, &previous.0).unwrap();
+        assert!(!path.exists());
+        repo.run(&["show-ref", "--verify", "refs/heads/earlier"]);
+    }
+
+    #[test]
     fn linked_source_uses_its_own_head_and_honors_missing_receipts() {
         let (repo, base) = fixture();
         let first = create_in(&repo.0, "first", &base.0).unwrap();
@@ -235,7 +274,7 @@ mod tests {
         let second = create_in(&first, "second", &base.0).unwrap();
         assert_eq!(fs::read(second.join("a.kt")).unwrap(), b"isolated");
         assert_eq!(fs::read(repo.0.join("a.kt")).unwrap(), b"base");
-        let trees = discover(&repo.0, &base.0).unwrap();
+        let trees = discover(&repo.0, &[&base.0]).unwrap();
         let tree = trees.iter().find(|t| t.path == second).unwrap();
         assert!(tree.managed);
         fs::remove_file(private_dir(&second).unwrap().join(MARKER)).unwrap();
@@ -247,7 +286,7 @@ mod tests {
     fn refuse_ignored_untracked_hidden_staged_and_modified_contents() {
         let (repo, base) = fixture();
         let path = create_in(&repo.0, "safe", &base.0).unwrap();
-        let tree = discover(&repo.0, &base.0).unwrap().remove(1);
+        let tree = discover(&repo.0, &[&base.0]).unwrap().remove(1);
         let remove = || remove_in(&repo.0, &tree, &base.0);
         fs::write(repo.0.join(".git/info/exclude"), "*.log\n").unwrap();
         for name in ["ignored.log", "new.txt"] {
@@ -278,13 +317,13 @@ mod tests {
             "external",
             external.to_str().unwrap(),
         ]);
-        let tree = discover(&repo.0, &base.0).unwrap().remove(1);
+        let tree = discover(&repo.0, &[&base.0]).unwrap().remove(1);
         assert_eq!(tree.path, external);
         assert!(!tree.managed);
         assert!(remove_in(&repo.0, &tree, &base.0).is_err());
         fs::remove_dir_all(&external).unwrap();
         let path = create_in(&repo.0, "job", &base.0).unwrap();
-        let trees = discover(&repo.0, &base.0).unwrap();
+        let trees = discover(&repo.0, &[&base.0]).unwrap();
         assert!(trees.iter().any(|t| t.path == external));
         let tree = trees.iter().find(|t| t.path == path).unwrap();
         let at = path.to_str().unwrap();

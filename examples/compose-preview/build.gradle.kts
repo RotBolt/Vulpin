@@ -19,14 +19,14 @@ dependencies {
     implementation(compose.desktop.currentOs)
 }
 
-tasks.register<JavaExec>("strandComposePreview") {
+tasks.register<JavaExec>("vulpinComposePreview") {
     group = "verification"
     description = "Render the trail card into the requested PNG file"
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass.set("trails.RenderKt")
     maxHeapSize = "512m"
     systemProperty("java.awt.headless", "true")
-    val png = providers.systemProperty("strand.preview.output")
+    val png = providers.systemProperty("vulpin.preview.output")
         .orElse(layout.buildDirectory.file("preview.png").map { it.asFile.absolutePath })
     doFirst { args(png.get()) }
 }
@@ -44,9 +44,9 @@ dependencies {
     add(rendererPlugin.name, "org.jetbrains.kotlin:kotlin-compose-compiler-plugin-embeddable:2.3.20")
 }
 
-tasks.register("strandComposePreviewWorker") {
+tasks.register("vulpinComposePreviewWorker") {
     dependsOn(previewWorker.classesTaskName)
-    val session = providers.systemProperty("strand.preview.session")
+    val session = providers.systemProperty("vulpin.preview.session")
     doLast {
         val dir = file(session.get())
         val java = file(System.getProperty("java.home")).resolve("bin/java")

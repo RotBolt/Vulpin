@@ -1,4 +1,4 @@
-//! Workspace primitives shared by Strand clients. Paths are relative to a canonical project root.
+//! Workspace primitives shared by Vulpin clients. Paths are relative to a canonical project root.
 #[cfg(all(unix, feature = "desktop"))]
 pub mod adapter;
 #[cfg(all(unix, feature = "desktop"))]
@@ -159,7 +159,7 @@ impl Project {
             return Err(err("File is read-only"));
         }
         let tmp = dest.with_file_name(format!(
-            ".strand-{}-{}.tmp",
+            ".vulpin-{}-{}.tmp",
             std::process::id(),
             TEMP.fetch_add(1, Ordering::Relaxed)
         ));
@@ -202,7 +202,7 @@ mod tests {
     use super::*;
     fn fixture(f: impl FnOnce(&Project)) {
         let path = std::env::temp_dir().join(format!(
-            "strand-{}-{}",
+            "vulpin-{}-{}",
             std::process::id(),
             TEMP.fetch_add(1, Ordering::Relaxed)
         ));

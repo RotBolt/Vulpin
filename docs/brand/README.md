@@ -9,6 +9,6 @@ The approved mark is **Arc** — an orange fox around an ivory drafting tool on 
 - [Banner](vulpin/banner.png)
 - [Generation notes](vulpin/README.md)
 
-The icon master is opaque and square. The bundle uses its ICNS export. Runtime branding and the release bundle are Vulpin. Existing `STRAND_*` variables, internal protocol identifiers and worktree storage paths are preserved for compatibility.
+The icon master is opaque and square. The bundle uses its ICNS export. Use Vulpin in runtime and release branding and `VULPIN_*` for new environment variables. Existing managed worktrees and the version 1 adapter protocol remain supported.
 
 Earlier KitFox concepts remain archived in this directory. They are not the current identity.

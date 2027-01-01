@@ -11,7 +11,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
 };
-use strand::{
+use vulpin::{
     adapter::{self, Event, Request, Response},
     buffer::Revision,
 };

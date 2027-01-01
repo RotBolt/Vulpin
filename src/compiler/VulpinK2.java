@@ -33,7 +33,7 @@ import org.jetbrains.kotlin.fir.types.*;
 import org.jetbrains.kotlin.fir.visitors.FirVisitor;
 import org.jetbrains.kotlin.lexer.KtTokens;
 
-class StrandK2 extends FirVisitor<Void,Void> implements MessageCollector {
+class VulpinK2 extends FirVisitor<Void,Void> implements MessageCollector {
     private final Map<String,Integer> sources = new HashMap<>();
     private final List<String> messages = new ArrayList<>();
     private final List<SingleModuleFrontendOutput> modules = new ArrayList<>();
@@ -237,7 +237,7 @@ class StrandK2 extends FirVisitor<Void,Void> implements MessageCollector {
         var options = new K2JVMCompilerArguments();
         options.setFreeArgs(files);
         options.setClasspath(Files.readString(Path.of("classpath")));
-        options.setJvmTarget(System.getProperty("strand.jvm.target"));
+        options.setJvmTarget(System.getProperty("vulpin.jvm.target"));
         options.setKotlinHome(System.getProperty("kotlin.home"));
         options.setUseFirLT(true);
         options.setDisableDefaultScriptingPlugin(true);
@@ -328,7 +328,7 @@ class StrandK2 extends FirVisitor<Void,Void> implements MessageCollector {
     }
 
     public static void main(String[] args) throws Exception {
-        var helper = new StrandK2();
+        var helper = new VulpinK2();
         // Reap idle compiler state even when a project window stays open.
         var timer = new java.util.Timer(true);
         try (var input = new BufferedReader(new InputStreamReader(System.in))) {

@@ -8,7 +8,15 @@ Built in Rust with GPUI. Starting with **Kotlin, Android and Kotlin Multiplatfor
 
 [Get started](#get-started) · [Performance](#small-footprint-fast-start) · [Roadmap](#roadmap) · [Contribute](CONTRIBUTING.md)
 
-![Vulpin editing the Trails Android sample](docs/screenshots/vulpin-editor.jpg)
+![Vulpin Side Split with Trails Kotlin source, an ANSI terminal, and the floating action bar](docs/screenshots/trails-side-split-terminal.jpg)
+
+<table>
+  <tr><th>Gradle tasks</th><th>Iris color scheme</th></tr>
+  <tr>
+    <td><a href="docs/screenshots/trails-side-split-build.jpg"><img src="docs/screenshots/trails-side-split-build.jpg" alt="Build pane with a selected Trails Gradle task"></a></td>
+    <td><a href="docs/screenshots/trails-side-split-iris.jpg"><img src="docs/screenshots/trails-side-split-iris.jpg" alt="Iris scheme in Preferences with the terminal open"></a></td>
+  </tr>
+</table>
 
 ## Small footprint. Fast start.
 
@@ -22,17 +30,9 @@ Built in Rust with GPUI. Starting with **Kotlin, Android and Kotlin Multiplatfor
 
 Android Studio had completed Gradle sync and indexing. Vulpin was editing with no K2 or preview worker running. These are idle-state measurements, with different analysis capabilities active. Builds, previews and emulators add memory.
 
-<table>
-  <tr><th>Vulpin</th><th>Android Studio</th></tr>
-  <tr>
-    <td><a href="docs/screenshots/vulpin-memory.jpg"><img src="docs/screenshots/vulpin-memory.jpg" alt="Activity Monitor showing Vulpin at 82.9 MB"></a></td>
-    <td><a href="docs/screenshots/android-studio-memory.jpg"><img src="docs/screenshots/android-studio-memory.jpg" alt="Activity Monitor showing the isolated Android Studio instance at 2.65 GB"></a></td>
-  </tr>
-</table>
-
 Warm launch median was **0.57 s onscreen** and **0.43 s registered**, across five launches after the first. This measures window appearance, excluding full project analysis. First paint and cold-cache startup remain unmeasured.
 
-[Method and limitations](docs/performance.md#vulpin-and-android-studio--2026-12-31) · [Memory samples](docs/measurements/vulpin-vs-studio.csv) · [Startup samples](docs/measurements/vulpin-startup.csv) · [Android Studio workload](docs/screenshots/android-studio-idle.jpg)
+[Method and limitations](docs/performance.md#vulpin-and-android-studio--2026-12-31) · [Memory samples](docs/measurements/vulpin-vs-studio.csv) · [Startup samples](docs/measurements/vulpin-startup.csv) · [Side Split measurements](docs/performance.md#native-side-split-in-trails--2027-01-01)
 
 ## What works
 

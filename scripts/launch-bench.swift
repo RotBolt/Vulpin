@@ -1,7 +1,7 @@
 // Measure Launch Services request to a registered or onscreen normal window.
 // This is a window-registration proxy, not first paint or key-to-pixel latency.
 // swift scripts/launch-bench.swift target/Vulpin.app PROJECT FILE [RUNS]
-// STRAND_BENCH_PHASES=1 adds Launch Services completion and frontmost timestamps.
+// VULPIN_BENCH_PHASES=1 adds Launch Services completion and frontmost timestamps.
 import AppKit
 import CoreGraphics
 import Foundation
@@ -14,7 +14,7 @@ guard (3...4).contains(arguments.count), let runs = Int(arguments.count == 4 ? a
 }
 let appURL = URL(fileURLWithPath: arguments[0]).standardizedFileURL
 let project = URL(fileURLWithPath: arguments[1]).standardizedFileURL
-let phases = ProcessInfo.processInfo.environment["STRAND_BENCH_PHASES"] == "1"
+let phases = ProcessInfo.processInfo.environment["VULPIN_BENCH_PHASES"] == "1"
 func monotonicTime() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000 }
 func windowExists(_ pid: pid_t, onscreen: Bool) -> Bool {
     let mode: CGWindowListOption = onscreen ? [.optionOnScreenOnly, .excludeDesktopElements] : [.excludeDesktopElements]

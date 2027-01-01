@@ -2,7 +2,7 @@ use super::*;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::scroll::{Scrollbar, ScrollbarHandle};
 use std::{ops::Range, sync::Arc, time::Duration};
-use strand::navigation::{Hit, Results};
+use vulpin::navigation::{Hit, Results};
 
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub(super) enum Mode {
@@ -311,7 +311,7 @@ mod tests {
 
     #[gpui_kit::test]
     fn scroll_page_wrap_and_reset_results(cx: &mut TestAppContext) {
-        let root = std::env::temp_dir().join(format!("strand-pages-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("vulpin-pages-{}", std::process::id()));
         fs::create_dir(&root).unwrap();
         for i in 0..110 {
             fs::write(root.join(format!("Item{i:03}.kt")), "class Item").unwrap();
@@ -418,7 +418,7 @@ mod tests {
 
     #[gpui_kit::test]
     fn navigate_find_unsaved_and_replace(cx: &mut TestAppContext) {
-        let root = std::env::temp_dir().join(format!("strand-picker-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("vulpin-picker-{}", std::process::id()));
         fs::create_dir(&root).unwrap();
         fs::create_dir(root.join("src")).unwrap();
         fs::write(root.join("src/Main.kt"), "").unwrap();

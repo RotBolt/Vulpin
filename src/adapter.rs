@@ -186,7 +186,7 @@ fn serve(project: Project, events: &async_channel::Sender<Event>) -> io::Result<
     // Short local paths also fit Darwin's sockaddr_un. No project-controlled
     // socket location, TCP listener or persistent discovery file.
     let dir = tempfile::Builder::new()
-        .prefix("strand-")
+        .prefix("vulpin-")
         .permissions(Permissions::from_mode(0o700))
         .tempdir_in("/tmp")?;
     let path = dir.path().join("workspace.sock");
@@ -238,7 +238,7 @@ fn serve(project: Project, events: &async_channel::Sender<Event>) -> io::Result<
 pub fn start(project: Project) -> io::Result<async_channel::Receiver<Event>> {
     let (tx, rx) = async_channel::bounded(1);
     thread::Builder::new()
-        .name("strand-workspace".into())
+        .name("vulpin-workspace".into())
         .spawn(move || {
             if let Err(e) = serve(project, &tx) {
                 let _ = tx.send_blocking(Event::Failed(e.to_string()));

@@ -281,7 +281,7 @@ fn lock_index(dir: &Path) -> io::Result<Lock> {
 
 fn copy_index(dir: &Path) -> io::Result<TemporaryIndex> {
     let index = dir.join("index");
-    let scratch = dir.join(format!("strand-index-{}", std::process::id()));
+    let scratch = dir.join(format!("vulpin-index-{}", std::process::id()));
     fs::create_dir(&scratch)?;
     let temp = scratch.join("index");
     let guard = TemporaryIndex(scratch);
@@ -487,7 +487,7 @@ mod tests {
         pub(super) fn new() -> Self {
             static NEXT: AtomicUsize = AtomicUsize::new(0);
             let path = std::env::temp_dir().join(format!(
-                "strand-git-{}-{}",
+                "vulpin-git-{}-{}",
                 std::process::id(),
                 NEXT.fetch_add(1, Ordering::Relaxed)
             ));

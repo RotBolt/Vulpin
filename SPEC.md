@@ -1,6 +1,6 @@
 # Vulpin product specification
 
-Vulpin, previously developed as Strand, is an independent native workspace for mobile development, starting with Kotlin, Android and Kotlin Multiplatform (KMP). A developer should be able to open a large project, start editing promptly and stay responsive while builds, analysis and agent tasks run. Humans and external agents share workspace operations, including access to unsaved state.
+Vulpin is an independent native workspace for mobile development, starting with Kotlin, Android and Kotlin Multiplatform (KMP). A developer should be able to open a large project, start editing promptly and stay responsive while builds, analysis and agent tasks run. Humans and external agents share workspace operations, including access to unsaved state.
 
 Flutter and other mobile stacks are future expansion directions. Current implementation and verification focus on Kotlin, Android and KMP workflows.
 

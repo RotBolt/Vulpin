@@ -1,7 +1,7 @@
 //! Read-only file review is independent of the staging and commit workflows.
 use super::*;
 use std::io;
-use strand::git::{comparison, history};
+use vulpin::git::{comparison, history};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Page {

@@ -185,7 +185,7 @@ fn changing_source_set_roles_invalidates_the_warm_model() {
 
 #[test]
 fn references_and_rename_follow_k2_symbol_identity() {
-    if env::var_os("STRAND_K2_TEST").is_none() {
+    if env::var_os("VULPIN_K2_TEST").is_none() {
         return;
     }
     let dir = tempfile::tempdir().unwrap();

@@ -84,6 +84,29 @@ fn refuses_flags_symlinks_and_missing_root() {
 }
 
 #[test]
+fn preview_uses_vulpin_tasks_and_preserves_older_projects() {
+    let (_dir, p) = fixture("printf '%s\\n' \"$5\" \"$6\"; exit 1");
+    for (registration, brand) in [
+        (
+            "tasks.register<JavaExec>(\"vulpinComposePreview\") {}",
+            "vulpin",
+        ),
+        ("tasks.register('strandComposePreview') {}", "strand"),
+    ] {
+        fs::write(p.0.join("build.gradle.kts"), registration).unwrap();
+        let mut lines = Vec::new();
+        p.render_compose_preview(&AtomicBool::new(false), |event| {
+            if let BuildEvent::Line(line) = event {
+                lines.push(line);
+            }
+        })
+        .unwrap();
+        assert!(lines[0].starts_with(&format!("-D{brand}.preview.output=")));
+        assert_eq!(lines[1], format!(":{brand}ComposePreview"));
+    }
+}
+
+#[test]
 fn cancels_after_first_line_then_restarts() {
     let (_dir, p) = fixture("echo started; if [ \"$5\" = long ]; then sleep 5; fi");
     let stop = AtomicBool::new(false);

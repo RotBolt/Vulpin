@@ -44,7 +44,7 @@ impl Worker {
             return Err(err("Use absolute Kotlin classpath entries"));
         }
         let (java, home) = toolchain()?;
-        let dir = tempfile::Builder::new().prefix("strand-k2-").tempdir()?;
+        let dir = tempfile::Builder::new().prefix("vulpin-k2-").tempdir()?;
         let root = dir.path();
         let cp =
             env::join_paths(classpath.iter().filter(|p| p.exists())).map_err(io::Error::other)?;
@@ -53,7 +53,7 @@ impl Worker {
             cp.to_str()
                 .ok_or_else(|| err("Expected a UTF-8 Kotlin classpath"))?,
         )?;
-        fs::write(root.join("StrandK2.java"), include_str!("StrandK2.java"))?;
+        fs::write(root.join("VulpinK2.java"), include_str!("VulpinK2.java"))?;
         let (output, writer) = UnixStream::pair()?;
         output.set_nonblocking(true)?;
         let mut child = Command::new(java)
@@ -65,12 +65,12 @@ impl Worker {
             ])
             .arg(format!("-Dkotlin.home={}", home.display()))
             .arg(format!(
-                "-Dstrand.jvm.target={}",
+                "-Dvulpin.jvm.target={}",
                 scope.jvm_target.as_deref().unwrap_or("1.8")
             ))
             .arg("-cp")
             .arg(home.join("lib/kotlin-compiler.jar"))
-            .arg("StrandK2.java")
+            .arg("VulpinK2.java")
             .stdin(Stdio::piped())
             .stdout(OwnedFd::from(writer.try_clone()?))
             .stderr(OwnedFd::from(writer))
@@ -79,7 +79,7 @@ impl Worker {
         let child = Arc::new(Mutex::new(child));
         let wait = child.clone();
         if let Err(error) = thread::Builder::new()
-            .name("strand-k2-reaper".into())
+            .name("vulpin-k2-reaper".into())
             .spawn(move || {
                 loop {
                     match wait.lock().map(|mut child| child.try_wait()) {

@@ -3,7 +3,7 @@
 use super::*;
 use gpui_kit::component::scroll::Scrollbar;
 use std::{ops::Range, sync::Arc};
-use strand::git::{
+use vulpin::git::{
     Change,
     conflicts::{self, Choice, Review},
 };
@@ -567,9 +567,9 @@ mod tests {
                 .env("GIT_CONFIG_GLOBAL", "/dev/null")
                 .args([
                     "-c",
-                    "user.name=Strand",
+                    "user.name=Vulpin",
                     "-c",
-                    "user.email=strand@example.invalid",
+                    "user.email=vulpin@example.invalid",
                     "-c",
                     "core.hooksPath=/dev/null",
                     "-c",

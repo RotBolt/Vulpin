@@ -66,7 +66,7 @@ impl Emulator {
         let child = self.child.clone();
         let alive = self.alive.clone();
         thread::Builder::new()
-            .name("strand-emulator".into())
+            .name("vulpin-emulator".into())
             .spawn(move || {
                 while alive.load(Ordering::Acquire) {
                     let Ok(mut lock) = child.lock() else { break };

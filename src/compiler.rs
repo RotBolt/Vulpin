@@ -1,5 +1,5 @@
 //! One-shot, read-only JVM frontend analysis of private editor snapshots.
-//! The Kotlin distribution stays outside Strand. No project code is executed.
+//! The Kotlin distribution stays outside Vulpin. No project code is executed.
 mod refactor;
 mod worker;
 pub use refactor::{ReferenceReport, RenamePlan};

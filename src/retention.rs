@@ -4,14 +4,14 @@ use super::*;
 use std::time::Duration;
 
 pub(super) fn start(studio: &Studio, w: &Window, cx: &Context<Studio>) {
-    let Some(root) = std::env::var_os("STRAND_RETENTION_FIXTURE") else {
+    let Some(root) = std::env::var_os("VULPIN_RETENTION_FIXTURE") else {
         return;
     };
     let root = PathBuf::from(root);
     if studio.project.0 != root || name(&studio.project.0) != "RetentionLab" {
         return;
     }
-    let ax = std::env::var_os("STRAND_RETENTION_AX").is_some();
+    let ax = std::env::var_os("VULPIN_RETENTION_AX").is_some();
     let sleep = |ms| Duration::from_millis(ms);
     cx.spawn_in(w, async move |me, cx| {
         eprintln!("retention: pid {}", std::process::id());

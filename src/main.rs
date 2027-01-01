@@ -40,8 +40,8 @@ use std::{
     task::{Context as PollContext, Poll, Waker},
     time::Instant,
 };
-use strand::{Entry, File, Project, buffer::Buffer, language};
 use terminal::Shell;
+use vulpin::{Entry, File, Project, buffer::Buffer, language};
 
 const BG: u32 = 0x1b1d22;
 const PANEL: u32 = 0x23262d;
@@ -172,7 +172,9 @@ impl Studio {
             resolution: None,
             scan_generation: 0,
             panels: Panels::default(),
-            profile: std::env::var_os("STRAND_PROFILE").is_some(),
+            profile: std::env::var_os("VULPIN_PROFILE")
+                .or_else(|| std::env::var_os("STRAND_PROFILE"))
+                .is_some(),
         };
         s.root_focus.focus(w, cx);
         s
@@ -258,7 +260,7 @@ impl Studio {
     }
     fn open_initial(
         &mut self,
-        mut task: Task<strand::Result<File>>,
+        mut task: Task<vulpin::Result<File>>,
         start: Instant,
         w: &mut Window,
         cx: &mut Context<Self>,
@@ -302,7 +304,7 @@ impl Studio {
     }
     fn await_open(
         &mut self,
-        task: Task<strand::Result<File>>,
+        task: Task<vulpin::Result<File>>,
         target: Option<(std::ops::Range<usize>, String)>,
         timing: OpenTiming,
         w: &mut Window,
@@ -322,7 +324,7 @@ impl Studio {
     }
     fn finish_open(
         &mut self,
-        result: strand::Result<File>,
+        result: vulpin::Result<File>,
         target: Option<(std::ops::Range<usize>, String)>,
         timing: OpenTiming,
         w: &mut Window,
@@ -765,7 +767,7 @@ impl Studio {
         } else if k.key == "f12" && m.alt {
             self.terminal(w, cx)
         } else if k.key == "f7" && m.alt {
-            self.kotlin(strand::kotlin::Query::Usages, w, cx)
+            self.kotlin(vulpin::kotlin::Query::Usages, w, cx)
         } else if cfg!(unix) && k.key == "f6" && m.shift {
             #[cfg(unix)]
             self.rename_kotlin(w, cx);
@@ -778,9 +780,9 @@ impl Studio {
                 "0" => self.toggle_build(w, cx),
                 #[cfg(unix)]
                 "k" if m.alt => self.check_kotlin(w, cx),
-                "b" => self.kotlin(strand::kotlin::Query::Definition, w, cx),
-                "j" => self.kotlin(strand::kotlin::Query::Completion, w, cx),
-                "o" if m.alt => self.kotlin(strand::kotlin::Query::Symbols, w, cx),
+                "b" => self.kotlin(vulpin::kotlin::Query::Definition, w, cx),
+                "j" => self.kotlin(vulpin::kotlin::Query::Completion, w, cx),
+                "o" if m.alt => self.kotlin(vulpin::kotlin::Query::Symbols, w, cx),
                 "t" if m.shift => self.reopen(w, cx),
                 "left" | "right" if m.alt && (self.show_project || self.tool_visible()) => {
                     self.step_panel(&k.key, w, cx)
@@ -1202,7 +1204,7 @@ impl Render for Studio {
             .child(self.workbench_status(cx))
     }
 }
-fn launch(project: Project, initial: Option<(Task<strand::Result<File>>, Instant)>, cx: &mut App) {
+fn launch(project: Project, initial: Option<(Task<vulpin::Result<File>>, Instant)>, cx: &mut App) {
     let now = Instant::now();
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
@@ -1386,7 +1388,7 @@ mod workflow {
     #[gpui_kit::test]
     fn git_and_panel_workflow(cx: &mut TestAppContext) {
         use std::{fs, process::Command};
-        let root = std::env::temp_dir().join(format!("strand-git-window-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("vulpin-git-window-{}", std::process::id()));
         fs::create_dir(&root).unwrap();
         let git = |args: &[&str]| {
             let mut cmd = Command::new("git");
@@ -1403,9 +1405,9 @@ mod workflow {
                     "-c",
                     "commit.gpgsign=false",
                     "-c",
-                    "user.email=strand@example.invalid",
+                    "user.email=vulpin@example.invalid",
                     "-c",
-                    "user.name=Strand",
+                    "user.name=Vulpin",
                 ])
                 .args(args)
                 .output()
@@ -1542,7 +1544,7 @@ mod workflow {
 
     #[gpui_kit::test]
     fn edit_switch_save_and_guard(cx: &mut TestAppContext) {
-        let root = std::env::temp_dir().join(format!("strand-window-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("vulpin-window-{}", std::process::id()));
         std::fs::create_dir(&root).unwrap();
         let p = Project::open(&root).unwrap();
         for file in ["A.kt", "B.kts"] {
@@ -1581,8 +1583,8 @@ mod workflow {
             let editor = v.read(cx).tabs[0].state.clone();
             assert_eq!(editor.read(cx).language_name(), "kotlin");
             w.click(("input", editor.entity_id()), cx);
-            w.input("val strand = 42", cx);
-            assert_eq!(editor.read(cx).value(), "val strand = 42");
+            w.input("val vulpin = 42", cx);
+            assert_eq!(editor.read(cx).value(), "val vulpin = 42");
             w.click("workbench-commands", cx);
             w.input("Split Editor", cx);
             w.press("enter", cx);
@@ -1639,7 +1641,7 @@ mod workflow {
         })
         .unwrap();
         cx.run_until_parked();
-        assert_eq!(p.read(Path::new("A.kt")).unwrap().saved, "val strand = 42");
+        assert_eq!(p.read(Path::new("A.kt")).unwrap().saved, "val vulpin = 42");
         cx.update(|cx| assert!(!v.read(cx).tabs[0].buffer.dirty()));
         cx.update_window(h.into(), |_, w, cx| {
             let editor = v.read(cx).tabs[0].state.clone();

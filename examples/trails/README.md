@@ -22,5 +22,5 @@ To try semantic refactoring on the synced Android sample, place the caret on the
 To repeat the compiler and sync integration checks with a trusted disposable copy, run the following in the same shell. This does not start a device.
 
 ```sh
-STRAND_K2_TEST=1 STRAND_TRAILS_TEST="$sample" cargo test --locked --features ui-test
+VULPIN_K2_TEST=1 VULPIN_TRAILS_TEST="$sample" cargo test --locked --features ui-test
 ```

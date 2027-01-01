@@ -3,7 +3,7 @@
 use super::*;
 use gpui_kit::component::input::{Input, InputState};
 use std::io;
-use strand::git::{branches, commits, trees};
+use vulpin::git::{branches, commits, trees};
 
 #[derive(Default)]
 struct Windows(HashMap<PathBuf, usize>);
@@ -684,7 +684,7 @@ mod tests {
 
     #[gpui_kit::test]
     fn commit_review_then_switch_refreshes_the_editor(cx: &mut TestAppContext) {
-        let root = std::env::temp_dir().join(format!("strand-review-ui-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("vulpin-review-ui-{}", std::process::id()));
         fs::create_dir(&root).unwrap();
         let git = |args: &[&str]| {
             let mut cmd = Command::new("git");
@@ -704,8 +704,8 @@ mod tests {
         };
         git(&["init", "-b", "main"]);
         for (key, val) in [
-            ("user.name", "Strand"),
-            ("user.email", "strand@example.invalid"),
+            ("user.name", "Vulpin"),
+            ("user.email", "vulpin@example.invalid"),
             ("commit.gpgsign", "false"),
             ("core.hooksPath", "/dev/null"),
         ] {

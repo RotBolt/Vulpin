@@ -26,7 +26,7 @@ dependencies { implementation("androidx.compose.material:material:1.7.2") }
 // AGP's standalone screenshot engine can render to a temporary reference
 // directory. Use the validation task's read-only source inputs and redirect
 // recording so the project's checked-in baseline images are untouched.
-val previewOutput = providers.systemProperty("strand.preview.output")
+val previewOutput = providers.systemProperty("vulpin.preview.output")
 val referenceSandbox = previewOutput.map { file(it).parentFile.resolve("layoutlib-reference") }
 tasks.withType<Test>().configureEach {
     if (name == "testDebugScreenshotTestDefaultTestSuite" && previewOutput.isPresent) {
@@ -44,10 +44,10 @@ tasks.withType<Test>().configureEach {
         }
     }
 }
-tasks.register("strandComposePreview") {
+tasks.register("vulpinComposePreview") {
     dependsOn("testDebugScreenshotTestDefaultTestSuite")
     doFirst {
-        check(previewOutput.isPresent) { "Set -Dstrand.preview.output to a PNG path" }
+        check(previewOutput.isPresent) { "Set -Dvulpin.preview.output to a PNG path" }
     }
     doLast {
         val frames = referenceSandbox.get().walkTopDown()

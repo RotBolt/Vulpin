@@ -1,7 +1,7 @@
 //! One short-lived GPUI Kit command list per invocation. The component owns
 //! filtering, selection, accessibility, scrolling and keyboard navigation.
 use super::*;
-use strand::kotlin::Query;
+use vulpin::kotlin::Query;
 #[path = "intelligence.rs"]
 mod intelligence;
 use gpui_kit::component::{
@@ -319,7 +319,7 @@ mod tests {
 
     #[gpui_kit::test]
     fn filters_runs_and_dismisses_without_losing_edits(cx: &mut TestAppContext) {
-        let root = std::env::temp_dir().join(format!("strand-commands-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("vulpin-commands-{}", std::process::id()));
         fs::create_dir(&root).unwrap();
         let path = root.join("Loop.kt");
         fs::write(&path, "val n = 1").unwrap();

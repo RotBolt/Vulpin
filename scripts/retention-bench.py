@@ -61,9 +61,9 @@ def run(binary, ax):
 
     log = out / "app.log"
     log.touch()
-    launch = ["open", "-n", "--stderr", log, "--env", f"STRAND_RETENTION_FIXTURE={root}"]
+    launch = ["open", "-n", "--stderr", log, "--env", f"VULPIN_RETENTION_FIXTURE={root}"]
     if ax:
-        launch.extend(["--env", "STRAND_RETENTION_AX=1"])
+        launch.extend(["--env", "VULPIN_RETENTION_AX=1"])
     subprocess.run([*launch, app, "--args", root, "Partition.kt"], check=True)
     print(f"Bundle {identifier} at {app}", file=sys.stderr, flush=True)
     print("cycle,ax,processes,tree_rss_mib,root_footprint,root_malloc_live", flush=True)

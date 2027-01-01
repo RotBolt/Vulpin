@@ -1,6 +1,6 @@
 # Vulpin user guide
 
-[Return to the project overview](../README.md). Vulpin was previously developed as Strand and briefly KitFox. The app is now `Vulpin.app` and the executable is `vulpin`. Existing worktree storage and protocol identifiers are preserved.
+[Return to the project overview](../README.md). The app is `Vulpin.app` and the executable is `vulpin`. Existing managed worktrees and the agent protocol remain usable.
 
 Vulpin is a native workspace for mobile development, built in Rust with GPUI Kit. This guide covers the current Kotlin, Android and Kotlin Multiplatform workflows, including editing, Git and Gradle tasks. Each window owns its project model. Terminals and builds launch on demand.
 
@@ -138,7 +138,7 @@ Review supports UTF-8 text patches up to 128 KiB, 800 lines and 4,096 bytes per 
 
 Choose **Branches** in Git. The lists show up to 200 local branches and 200 checkouts. Use **Switch** or enter a new name and choose **Create and switch**. Save tabs, finish Git operations, close other windows for this checkout and commit or stash changes including untracked files first. Git status can report a clean tree when files use `assume-unchanged` or `skip-worktree`. Vulpin refuses to switch in that case.
 
-To keep working on two branches, enter a new branch name and choose **Create worktree**. Vulpin opens a separate window at the current commit with its own tabs and shell. Local edits stay in the original checkout. On macOS, managed checkouts live under `~/Library/Application Support/Strand/Worktrees`. Use **Open window** for an existing checkout.
+To keep working on two branches, enter a new branch name and choose **Create worktree**. Vulpin opens a separate window at the current commit with its own tabs and shell. Local edits stay in the original checkout. On macOS, managed checkouts live under `~/Library/Application Support/Vulpin/Worktrees`. Use **Open window** for an existing checkout.
 
 To retire a managed checkout, stop any jobs there and close its windows. From another checkout, choose **Remove…** and confirm **Remove checkout**. Vulpin keeps the branch and commits. It refuses dirty, locked or detached checkouts and checks for ignored files such as build output. The open-window check covers one Vulpin process. Close other apps using the checkout before removal.
 
@@ -149,8 +149,8 @@ Choose **Delegate**, then **Enable sharing** and **Copy path**. The adapter is o
 From the Vulpin checkout, read the open tabs and current buffer with the bundled Python client.
 
     socket="$(pbpaste)"
-    python3 scripts/strand-agent.py "$socket" '{"op":"workspace"}'
-    python3 scripts/strand-agent.py "$socket" '{"op":"snapshot"}'
+    python3 scripts/vulpin-agent.py "$socket" '{"op":"workspace"}'
+    python3 scripts/vulpin-agent.py "$socket" '{"op":"snapshot"}'
 
 Incoming proposals add a **Review 1** button without moving focus. Open it to see the [source location and diff](screenshots/shared-workbench-review.jpg). **Apply to buffer** changes the live text. Cmd+Z undoes it and Cmd+S writes it to disk. **Dismiss** closes the proposal. If the source changed, clear the stale proposal and ask the client to request a fresh snapshot. **Recent** shows the last eight outcomes. See the [v1 client guide](adapter.md) for revision checks, search, Git inspection and cancellable worktree scans.
 

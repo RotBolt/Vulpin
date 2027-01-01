@@ -8,9 +8,9 @@ The [review experiments](design/review-experiments.md) apply public design-criti
 
 The [workspace design study](design/workspace-research.md) records JetBrains' Islands process, accessible short-form design lessons, the limitations of the Instagram research, and three proposals for making Vulpin's tools discoverable. The [interactive Trails comparison](design/workspace-concepts.html) covers editing, build and deploy, Git, language tools, preview, terminal, and agent review.
 
-Initial review on 2026-12-27. These public reports suggest experiments. Counts describe the linked sample only. Severity is a Strand prioritization judgment. Version-specific and resolved issues remain useful regression cases.
+Initial review on 2026-12-27. These public reports suggest experiments. Counts describe the linked sample only. Severity is a Vulpin prioritization judgment. Version-specific and resolved issues remain useful regression cases.
 
-| Workflow and evidence | Frequency signal | Impact | Strand experiment |
+| Workflow and evidence | Frequency signal | Impact | Vulpin experiment |
 | --- | --- | --- | --- |
 | Opening large KMP projects. [IDEA-395115](https://youtrack.jetbrains.com/issue/IDEA-395115) reports repeated graph traversal after sync. [KTIJ-41694](https://youtrack.jetbrains.com/issue/KTIJ-41694) describes repeated native declaration refreshes. | Two distinct reports of redundant project-wide work | High. Editing and analysis readiness can diverge. | Measure time to editable text separately from time to accurate symbols. Count graph visits as module count doubles. |
 | Android variant import. [Kotlin LSP #291](https://github.com/Kotlin/kotlin-lsp/issues/291) reports compilation and code generation across inactive variants. | One report with Gradle task detail | High. Import can trigger work a developer never requested. | Trace tasks on a flavored app. Verify the selected variant, generated symbols and cancellation before choosing a backend. |
@@ -45,7 +45,7 @@ This is a baseline for evaluating the separately installed language server. The 
 
 ## K2 and Android variants · 2026-12-31
 
-The installed Homebrew Kotlin distribution reports `2.3.20-release-208` in `libexec/build.txt` and ships Apache License 2.0 in `license/LICENSE.txt`. The build includes Strand's [frontend helper](../src/compiler/StrandK2.java) as source. It uses a separately installed compiler and JDK. Internal FIR APIs and a reflective lookup for a Kotlin-mangled getter make version compatibility a risk. No Kotlin distribution or Android SDK is redistributed.
+The installed Homebrew Kotlin distribution reports `2.3.20-release-208` in `libexec/build.txt` and ships Apache License 2.0 in `license/LICENSE.txt`. The build includes Vulpin's [frontend helper](../src/compiler/VulpinK2.java) as source. It uses a separately installed compiler and JDK. Internal FIR APIs and a reflective lookup for a Kotlin-mangled getter make version compatibility a risk. No Kotlin distribution or Android SDK is redistributed.
 
 The [Trails checks](../src/sync.rs) resolved a shared Kotlin function for both Android flavors. The [compiler tests](../src/compiler/tests.rs) resolved an overloaded call changed in memory. On a clean fullDebug sync Gradle ran only the model task. The two Editions resolved to different source files and produced different [device results](development.md#2026-12-31--compiler-inspection-variant-sync-and-android-deployment). The [observed response times](performance.md#k2-and-android--2026-12-31) suit explicit inspection. Test a persistent worker or language server separately before considering continuous diagnostics. Generated resources, compiler plugins and multiple dependent modules with different visibility rules remain open.
 

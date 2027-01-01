@@ -1,6 +1,6 @@
 //! Build with scripts/workspace-bench.sh. No desktop dependencies or user files.
 use std::{fs, hint::black_box, path::Path, time::Instant};
-use strand::Project;
+use vulpin::Project;
 
 fn measure(label: &str, mut work: impl FnMut()) {
     work();

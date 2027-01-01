@@ -86,12 +86,12 @@ impl Project {
         if cancel.load(Ordering::Relaxed) {
             return Err(io::ErrorKind::Interrupted.into());
         }
-        let scratch = tempfile::Builder::new().prefix("strand-sync-").tempdir()?;
+        let scratch = tempfile::Builder::new().prefix("vulpin-sync-").tempdir()?;
         let script = scratch.path().join("model.gradle");
         fs::write(&script, include_str!("sync/model.gradle"))?;
-        let mut output = OsString::from("-Dstrand.sync.dir=");
+        let mut output = OsString::from("-Dvulpin.sync.dir=");
         output.push(scratch.path());
-        let selection = format!("-Dstrand.sync.task={}", selected.unwrap_or_default());
+        let selection = format!("-Dvulpin.sync.task={}", selected.unwrap_or_default());
         let result = self.run_gradle_args(
             &[
                 "--no-configuration-cache".as_ref(),
@@ -101,7 +101,7 @@ impl Project {
                 script.as_os_str(),
                 &output,
                 selection.as_ref(),
-                ":strandToolingModel".as_ref(),
+                ":vulpinToolingModel".as_ref(),
             ],
             cancel,
             emit,
@@ -292,7 +292,7 @@ mod tests {
     #[test]
     fn compose_preview_navigation() {
         // Opt in with a disposable copy of examples/compose-preview.
-        let Some(root) = std::env::var_os("STRAND_COMPOSE_NAV_TEST") else {
+        let Some(root) = std::env::var_os("VULPIN_COMPOSE_NAV_TEST") else {
             return;
         };
         let project = Project::open(root).unwrap();
@@ -342,7 +342,7 @@ mod tests {
     #[test]
     fn android_flavors_and_compiler_scope() {
         // Opt in with a disposable copy of examples/trails. Sync executes its build logic.
-        let Some(root) = std::env::var_os("STRAND_TRAILS_TEST") else {
+        let Some(root) = std::env::var_os("VULPIN_TRAILS_TEST") else {
             return;
         };
         let p = Project::open(root).unwrap();

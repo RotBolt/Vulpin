@@ -21,13 +21,17 @@ impl Project {
         emit: impl FnMut(BuildEvent),
     ) -> io::Result<(BuildResult, Option<Vec<u8>>)> {
         let scratch = tempfile::Builder::new()
-            .prefix("strand-preview-")
+            .prefix("vulpin-preview-")
             .tempdir()?;
         let frame = scratch.path().join("frame.png");
-        let mut output = OsString::from("-Dstrand.preview.output=");
+        let (task, property) = if self.declares_root_gradle_task("vulpinComposePreview") {
+            (":vulpinComposePreview", "-Dvulpin.preview.output=")
+        } else {
+            (":strandComposePreview", "-Dstrand.preview.output=")
+        };
+        let mut output = OsString::from(property);
         output.push(&frame);
-        let result =
-            self.run_gradle_args(&[&output, ":strandComposePreview".as_ref()], cancel, emit)?;
+        let result = self.run_gradle_args(&[&output, task.as_ref()], cancel, emit)?;
         if !result.success || cancel.load(Ordering::Acquire) {
             return Ok((result, None));
         }

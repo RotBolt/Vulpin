@@ -3,9 +3,9 @@
 //
 // swift scripts/desktop-bench.swift examples/learning 5
 // swift scripts/desktop-bench.swift --attach <vulpin-pid> 30
-// STRAND_BENCH_FILE=src/Partition.kt swift scripts/desktop-bench.swift --registered examples/learning 5
-// STRAND_BENCH_BINARY=/absolute/path/to/vulpin swift scripts/desktop-bench.swift --registered examples/learning 5
-// Set STRAND_BENCH_VM=1 to append window visibility and physical footprint.
+// VULPIN_BENCH_FILE=src/Partition.kt swift scripts/desktop-bench.swift --registered examples/learning 5
+// VULPIN_BENCH_BINARY=/absolute/path/to/vulpin swift scripts/desktop-bench.swift --registered examples/learning 5
+// Set VULPIN_BENCH_VM=1 to append window visibility and physical footprint.
 //
 // The first normal on-screen window is a proxy for presentation. Core Graphics
 // cannot tell us when text was painted or when the editor accepted input.
@@ -16,7 +16,7 @@ import CoreGraphics
 import Darwin
 import Foundation
 
-let measureVM = ProcessInfo.processInfo.environment["STRAND_BENCH_VM"] == "1"
+let measureVM = ProcessInfo.processInfo.environment["VULPIN_BENCH_VM"] == "1"
 
 struct Failure: Error, CustomStringConvertible {
     let description: String
@@ -164,19 +164,22 @@ func benchmark(_ args: [String]) throws {
     guard try fixture.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else {
         throw Failure("Supply a fixture directory")
     }
-    let binaryPath = ProcessInfo.processInfo.environment["STRAND_BENCH_BINARY"]
+    let binaryPath = ProcessInfo.processInfo.environment["VULPIN_BENCH_BINARY"]
         ?? "target/Vulpin.app/Contents/MacOS/vulpin"
     let binary = URL(fileURLWithPath: binaryPath).standardizedFileURL
     guard FileManager.default.isExecutableFile(atPath: binary.path) else {
-        throw Failure("Supply an executable with STRAND_BENCH_BINARY")
+        throw Failure("Supply an executable with VULPIN_BENCH_BINARY")
     }
     for run in 1...count {
         let app = Process()
         app.executableURL = binary
         app.arguments = [fixture.path]
-        if let file = ProcessInfo.processInfo.environment["STRAND_BENCH_FILE"] {
+        if let file = ProcessInfo.processInfo.environment["VULPIN_BENCH_FILE"] {
             app.arguments?.append(file)
-            app.environment = ProcessInfo.processInfo.environment.merging(["STRAND_PROFILE": "1"]) { _, new in new }
+            // Older archived binaries still use the previous profiling key.
+            app.environment = ProcessInfo.processInfo.environment.merging(
+                ["VULPIN_PROFILE": "1", "STRAND_PROFILE": "1"]
+            ) { _, new in new }
         }
         app.standardOutput = FileHandle.nullDevice
         let start = now()

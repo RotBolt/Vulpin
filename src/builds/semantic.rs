@@ -1,9 +1,9 @@
 //! K2 operates on one immutable set of live snapshots. No writes to the workspace.
 use super::*;
 use std::sync::Mutex;
-use strand::buffer::Revision;
-use strand::compiler::{Analysis, Scope, Session};
-use strand::kotlin::Hit;
+use vulpin::buffer::Revision;
+use vulpin::compiler::{Analysis, Scope, Session};
+use vulpin::kotlin::Hit;
 
 #[derive(Default)]
 pub(super) struct Inspection {
@@ -29,7 +29,7 @@ impl Studio {
         let scope = self
             .builds
             .active_variant()
-            .map(strand::sync::Variant::kotlin_scope)
+            .map(vulpin::sync::Variant::kotlin_scope)
             .unwrap_or_default();
         (self.builds.analysis.session.clone(), scope)
     }
@@ -449,7 +449,7 @@ mod tests {
 
     #[gpui_kit::test]
     fn live_k2_diagnostics_disappear_when_a_dependency_changes(cx: &mut TestAppContext) {
-        if std::env::var_os("STRAND_K2_TEST").is_none() {
+        if std::env::var_os("VULPIN_K2_TEST").is_none() {
             return;
         }
         let dir = tempfile::tempdir().unwrap();

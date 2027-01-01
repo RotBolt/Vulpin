@@ -365,7 +365,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn resize_updates_kernel_and_screen_without_losing_input() {
-        let root = std::env::temp_dir().join(format!("strand-resize-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("vulpin-resize-{}", std::process::id()));
         std::fs::create_dir(&root).unwrap();
         let (mut shell, output) = Shell::spawn(&root, CommandBuilder::new("/bin/sh")).unwrap();
         for (rows, cols) in [(23, 111), (8, 63)] {
@@ -396,14 +396,14 @@ mod tests {
     fn shell_roundtrip() {
         let root = std::env::current_dir().unwrap();
         let (mut s, r) = Shell::start(&root).unwrap();
-        assert!(s.send(b"printf 'strand-%s' 42; pwd; exit\r".to_vec()));
+        assert!(s.send(b"printf 'vulpin-%s' 42; pwd; exit\r".to_vec()));
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(6);
         while std::time::Instant::now() < deadline {
             while let Ok(b) = r.try_recv() {
                 s.vt.process(&b)
             }
             let seen = s.vt.screen().contents();
-            if seen.contains("strand-42") && seen.contains(root.to_str().unwrap()) {
+            if seen.contains("vulpin-42") && seen.contains(root.to_str().unwrap()) {
                 return;
             }
             thread::sleep(std::time::Duration::from_millis(15))

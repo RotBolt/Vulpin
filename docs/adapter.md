@@ -7,13 +7,13 @@ Open a trusted project and file. In **Delegate**, choose **Enable sharing** and 
 From the Vulpin checkout on macOS, select a word in a disposable editor buffer. Copy the socket path in Delegate, then run this example. It proposes an uppercase replacement for that selection. Click **Review 1** to open the proposal while keeping the file visible.
 
 ```sh
-export STRAND_SOCKET="$(pbpaste)"
+export VULPIN_SOCKET="$(pbpaste)"
 python3 - <<'PY'
 import os, runpy
-call = runpy.run_path("scripts/strand-agent.py")["call"]
+call = runpy.run_path("scripts/vulpin-agent.py")["call"]
 
 def send(op, **args):
-    reply = call(os.environ["STRAND_SOCKET"], {"op": op, **args})
+    reply = call(os.environ["VULPIN_SOCKET"], {"op": op, **args})
     if not reply["ok"]:
         raise RuntimeError(reply["error"])
     return reply["result"]
@@ -31,7 +31,7 @@ The returned ID works with `{"op":"result","id":"…"}`. Type in the target edit
 
 ## Wire format
 
-Use one UTF-8 JSON object terminated by LF per connection. Send `{"v":1,"op":"workspace"}`. A successful response contains `v`, `ok: true` and `result`. Failures contain `v`, `ok: false` and a human-readable `error`. The [Python client](../scripts/strand-agent.py) adds the version and accepts one JSON argument or a stream of JSON lines. Send paths relative to the project root. All ranges are zero-based, half-open UTF-8 **byte** offsets. Line numbers start at 1.
+Use one UTF-8 JSON object terminated by LF per connection. Send `{"v":1,"op":"workspace"}`. A successful response contains `v`, `ok: true` and `result`. Failures contain `v`, `ok: false` and a human-readable `error`. The [Python client](../scripts/vulpin-agent.py) adds the version and accepts one JSON argument or a stream of JSON lines. Send paths relative to the project root. All ranges are zero-based, half-open UTF-8 **byte** offsets. Line numbers start at 1.
 
 | Operation | Arguments | Result |
 | --- | --- | --- |

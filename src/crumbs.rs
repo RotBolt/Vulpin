@@ -322,7 +322,7 @@ mod tests {
 
     #[gpui_kit::test]
     fn browse_ancestors_and_uncached_siblings_without_losing_edits(cx: &mut TestAppContext) {
-        let root = std::env::temp_dir().join(format!("strand-crumbs-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("vulpin-crumbs-{}", std::process::id()));
         fs::create_dir(&root).unwrap();
         fs::create_dir_all(root.join("src/main")).unwrap();
         fs::create_dir_all(root.join("src/test")).unwrap();
