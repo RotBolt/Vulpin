@@ -25,6 +25,8 @@ The [Shared workbench direction](docs/design/direction.md) is now the native she
 
 The [Working canvas review experiments](docs/design/review-experiments.md) propose source-anchored review for small patches and an evidence sequence for longer tasks. Compare a reversible native slice against the current review with a real Trails diagnostic before selecting a default.
 
+The [motion experiments](docs/design/working-canvas-motion.md) compare a dedicated tray, a floating panel linked to the dock, and a tool column below Activity. Choose one design before implementing a native slice and check its motion against typing latency and process-tree memory measurements.
+
 The [Trails performance follow-up](docs/performance.md#shared-workbench-startup-and-typing-follow-up--2027-01-01) measured the initial file prefetch, idle memory with the window onscreen, and typing through the editor frame callback. The typing sample covers a small file with live analysis off.
 
 Compare the K2 worker with language-server results for large Android and KMP projects. Measure latency and retained memory across many edited files. Exercise previews across multiple files, Android themes and resource qualifiers. Measure warm Layoutlib rendering separately from Gradle. See [research](docs/research.md).

@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Vulpin · Working canvas</title>
   <link rel="stylesheet" href="working-canvas.css">
+  <link rel="stylesheet" href="working-canvas-motion.css">
+  <script defer src="working-canvas-motion.js"></script>
   <script defer src="working-canvas.js"></script>
 </head>
 <body>
@@ -12,16 +14,9 @@
   <header class="top">
     <div class="identity">
       <img src="../brand/vulpin/vulpin-icon.png" alt="" width="34" height="34">
-      <div><strong>Vulpin</strong><span>Working canvas · Design prototype</span></div>
+      <div><strong>Vulpin</strong><span id="study-label">Lift tray · Design prototype</span></div>
     </div>
     <div class="top-actions">
-      <label class="experiment"><span>Review layout</span>
-        <select id="review-layout">
-          <option value="side">Side-by-side</option>
-          <option value="inline">Inline patch</option>
-          <option value="evidence">Evidence first</option>
-        </select>
-      </label>
       <button class="glass" data-action="project" aria-expanded="true"><span aria-hidden="true">▥</span> Project</button>
       <button class="glass" data-action="review" id="review-toggle" hidden></button>
       <button class="glass" data-action="activity" aria-expanded="true" id="activity-toggle">Activity</button>
@@ -31,6 +26,7 @@
 
   <div class="canvas" id="canvas">
     <aside class="files sheet" id="files" aria-label="Project tree">
+      <div class="region-heading project-heading">Project</div>
       <div class="file-header"><strong>Trails</strong><span>⑂ main</span></div>
       <div class="tree">
         <details open><summary>app</summary><button data-action="file" data-file="MainActivity.kt"><i>K</i>MainActivity.kt</button></details>
@@ -58,14 +54,16 @@
     </section>
 
     <aside class="activity sheet" id="activity" aria-label="Task and activity"></aside>
-    <aside class="activity sheet evidence-review" id="evidence-review" aria-label="Patch evidence" hidden></aside>
 
     <section id="tool-sheet" class="tool-sheet sheet" aria-label="Active tool" hidden></section>
   </div>
 
   <footer class="lower">
     <span class="prototype-note">Sample Trails workspace</span>
-    <nav id="tool-bar" class="tool-bar glass" aria-label="Workspace tools"></nav>
+    <nav id="tool-bar" class="tool-bar glass" aria-label="Workspace tools">
+      <span id="dock-focus" aria-hidden="true" hidden></span>
+      <div id="dock-buttons"></div>
+    </nav>
     <button class="plain reset" data-action="reset">Reset demo</button>
   </footer>
   <dialog id="scope" aria-labelledby="scope-title">

@@ -187,11 +187,6 @@ dialog dd { margin: 0 }
   .activity.sheet { max-height: none; padding: 7px 1px }
 }
 .agent-card h1 { overflow-wrap: anywhere }
-.experiment { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted) }
-.experiment select {
-  border: 1px solid var(--line); border-radius: 10px; background: var(--paper);
-  color: var(--text); padding: 6px;
-}
 #review-toggle[data-state=ready][aria-expanded=false] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink) }
 #review-toggle[data-state=stale] { border-color: var(--risk); color: var(--risk) }
 .inline-review {
@@ -203,18 +198,7 @@ dialog dd { margin: 0 }
 .inline-review header { display: flex; align-items: center; justify-content: space-between; gap: 6px }
 .inline-review h2 { font-size: 14px; margin: 0 }
 .inline-review p, .review-steps p { color: var(--muted); font-size: 12px; margin: 4px 0 8px }
-.evidence-review h2 { margin: 6px 4px 16px; font-size: 24px; letter-spacing: -.035em; line-height: 1.1; overflow-wrap: anywhere }
-.inline-review:focus-visible, .evidence-review h2:focus-visible { outline: 2px solid var(--cyan) }
-.review-steps { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; counter-reset: step }
-.review-steps li {
-  counter-increment: step; position: relative; padding: 12px 12px 12px 38px;
-  background: var(--plane); border: 1px solid var(--line); border-radius: 11px;
-}
-.review-steps li::before {
-  content: counter(step); position: absolute; top: 12px; left: 11px;
-  width: 18px; text-align: center; border-radius: 5px; background: var(--selection); color: var(--lilac); font-size: 11px;
-}
-.review-steps button { font-size: 12px }
+.inline-review:focus-visible { outline: 2px solid var(--cyan) }
 @media (min-width: 821px) {
   .workbench { height: 100dvh; min-height: 0 }
   .canvas { min-height: 0 }

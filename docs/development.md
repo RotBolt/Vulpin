@@ -2,6 +2,11 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2027-01-01 · Workspace motion study
+
+- Started at `5ab873c`. Built [three separate design concepts](design/working-canvas-study.html) around the existing tools, with a single fixed layout in each. The Lift tray, Follow dock, and Tool column use the same Trails workflow and an interruptible spring renderer.
+- Verified placement, interrupted motion, keyboard focus return, terminal draft retention, stale review, the simulated build flow, reduced motion, and the narrow layout in Chrome. Captured the [motion recording](design/working-canvas-motion.mp4) and matched screenshots. The [study notes](design/working-canvas-motion.md) record the bounded frame count, DOM and JavaScript heap measurements. Native memory and rendering remain unverified.
+
 ## 2027-01-01 · Working canvas review experiments
 
 - Started at `f8a4853`. Fetched public design-critique skills and applied them to the same Trails patch across [three review treatments](design/review-experiments.md). Inline review puts the decision at the affected line. Evidence-first review orders the compiler problem, proposal, and verification. Side-by-side provides the existing comparison.

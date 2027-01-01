@@ -2,7 +2,7 @@
 
 [Try the interactive Trails prototype](working-canvas.html). [Editing](working-canvas-editing.png) · [Reviewing a returned patch](working-canvas-review.png)
 
-Use **Review layout** to compare side-by-side, inline, and evidence-first review for the same task. See the [experiments and public design skills](review-experiments.md).
+The [workspace design study](working-canvas-study.html) opens each tool concept as a separate prototype. The [earlier review experiments](review-experiments.md) preserve the evidence that led to inline review for small patches.
 
 ## Decision
 
@@ -20,7 +20,7 @@ The design unit here is **a piece of work with attached evidence**. A developer 
 
 1. The workspace opens to the failing Trails line. Use the nearby **Inspect** or **Edit locally** action to take over. The labeled floating bar has one-click Git, Build, Kotlin, Devices, Preview, and Terminal. The Project folder tree stays in its own left area.
 2. Choose **Delegate**. Check the disclosed files, capability limits, and expected patch before starting. Hide Activity while the sample agent works, then open another tool. **Activity · review** restores the returned patch.
-3. Review the patch beside its source. Apply to the unsaved buffer, reject, or edit locally during the task to see the stale guard. **Save & build** is a separate action. The task records the passing build and links to the device or Git.
+3. Open the patch from Activity or the review button when Activity is hidden. Review it at the affected line. Apply to the unsaved buffer, reject, or edit locally during the task to see the stale guard. **Save & build** is a separate action. The task records the passing build and links to the device or Git.
 4. Open the device, stage the hunk, render a saved Compose preview, or reopen the persistent sample terminal. Those tools remain directly usable throughout.
 
 This is a browser concept with simulated inputs and outputs. The activity states, patch acceptance, save, build, target selection, and device controls exercise the interaction design. Native integrations require the normal services and permissions.

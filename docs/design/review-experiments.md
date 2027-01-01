@@ -1,6 +1,6 @@
 # Working canvas review experiments
 
-[Open the interactive Trails prototype](working-canvas.html). Use **Review layout** to switch between the three treatments. The selected layout changes the review presentation in the current sample session. You can compare the same pending proposal before deciding what to do with it.
+This experiment shipped in the browser prototype at `5ab873c`. The screenshots below record its three review treatments. The [current workspace study](working-canvas-study.html) uses one inline review flow across its tool layouts.
 
 ## Design skills used
 
@@ -13,7 +13,7 @@
 
 ## Compare the same patch
 
-Leave the local change pending and switch the layout picker after the sample agent returns a patch.
+Each screenshot shows the same pending proposal and source revision.
 
 | Layout | Where the decision happens | Cost to look for |
 | --- | --- | --- |

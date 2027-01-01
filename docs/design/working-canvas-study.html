@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vulpin · Workspace design study</title>
+  <style>
+    :root { color-scheme: dark; background: #141817; color: #f4f8f4; font: 15px/1.5 -apple-system, BlinkMacSystemFont, sans-serif }
+    * { box-sizing: border-box }
+    body { margin: 0; padding: clamp(18px, 4vw, 48px) }
+    main { max-width: 1350px; margin: auto }
+    header { max-width: 58ch; padding-bottom: 22px }
+    header p, article p { color: #b9c9bf }
+    h1 { font-size: clamp(28px, 4vw, 46px); letter-spacing: -.045em; line-height: 1.1; margin: 0 }
+    h2 { font-size: 20px; margin: 0 }
+    p { margin: 8px 0 14px }
+    .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 16px }
+    article { display: flex; flex-direction: column; padding: 14px; border: 1px solid #3e4b45; background: #202725; border-radius: 14px }
+    img { width: 100%; height: auto; display: block; border-radius: 8px; border: 1px solid #3e4b45 }
+    article a:first-child { margin-bottom: 14px }
+    .open { align-self: flex-start; margin-top: auto; border-radius: 22px; padding: 6px 13px; color: #d5fb8b; border: 1px solid #749248; text-decoration: none }
+    .open:hover { background: #293c32 }
+    a:focus-visible { outline: 2px solid #a8e4f2; outline-offset: 4px }
+    footer { margin-top: 22px }
+    footer a { color: #acdec1 }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Three ways to open a tool</h1>
+    <p>Open Build, switch to Terminal, then return to the code. Each prototype uses the same Trails project, floating dock, and Activity. The tool surface is the part to compare.</p>
+  </header>
+  <div class="options">
+    <article>
+      <a href="working-canvas-lift.png"><img src="working-canvas-lift.png" alt="Build tray below the editor" width="1280" height="820"></a>
+      <h2>Lift tray</h2>
+      <p>Build rises under the code. It gets dedicated room for output and gives the editor a shorter viewport.</p>
+      <a class="open" href="working-canvas.html#lift" target="_blank" rel="noopener">Try Lift tray ↗</a>
+    </article>
+    <article>
+      <a href="working-canvas-follow.png"><img src="working-canvas-follow.png" alt="Build panel floating above its dock button" width="1280" height="820"></a>
+      <h2>Follow dock</h2>
+      <p>A small panel moves to the tool you select. The editor keeps its full size and the panel can cover its lower lines.</p>
+      <a class="open" href="working-canvas.html#follow" target="_blank" rel="noopener">Try Follow dock ↗</a>
+    </article>
+    <article>
+      <a href="working-canvas-rail.png"><img src="working-canvas-rail.png" alt="Build docked beneath Activity in the right column" width="1280" height="820"></a>
+      <h2>Tool column</h2>
+      <p>Build rises below Activity. Code keeps its height and the tool shares the width of the right column.</p>
+      <a class="open" href="working-canvas.html#rail" target="_blank" rel="noopener">Try Tool column ↗</a>
+    </article>
+  </div>
+  <footer><a href="working-canvas-motion.mp4">Watch the spring motion</a></footer>
+</main>
+</body>
+</html>
