@@ -23,7 +23,7 @@ Use a disposable project for initial verification. There is no installer, signin
 ## First run
 
 1. Press Cmd+P and open Partition.kt, or choose **Project** in the header to browse the tree. The sample uses three-way partitioning. Check the line numbers and distinct Kotlin token colors.
-2. Edit and switch tabs. A dot marks a modified tab. Cmd+S saves it. Cmd+W asks before discarding edits. Cmd+N creates a new file inside the project. Cmd+O opens another folder in a separate window. Refresh rescans expanded folders. On Linux use Ctrl instead of Cmd.
+2. Edit and switch tabs. A dot marks a modified tab. Cmd+S saves it. Cmd+W asks before discarding edits. Cmd+N opens New File in the active file's folder, or in the project root when no file is open. Choose a new filename anywhere inside the project. Cmd+O opens another folder in a separate window. Refresh rescans expanded folders. On Linux use Ctrl instead of Cmd.
 3. Open Terminal with Option+F12 or **Tools → Terminal**. Type pwd and git status in a Git project. The shell starts in the project directory. Hide and reopen the terminal to keep the session. Use Shift+Page Up/Down for history. Closing a window ends its shell.
 4. Edit the same file outside Vulpin, then try to save a different change inside Vulpin. The status bar should report the conflict. Copy out any wanted edits before discarding and reopening.
 

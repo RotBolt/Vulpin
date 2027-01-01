@@ -2,6 +2,12 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2027-01-01 · Open Project and New File dialogs
+
+- Started at `809cfc2`. New File opens in the active file's folder and falls back to the project root. It reports rejected destinations and duplicate names. File creation still uses exclusive creation, and completing it respects a newer tab selection.
+- Native file panels share a single active request across windows. Open Project opens a separate workspace. The desktop regression covers cancelling each dialog, guarding a competing prompt, rejecting paths outside the project and duplicate names, creating a sibling file, and preserving the first workspace when the second opens.
+- Passed formatting, locked all-target Clippy with warnings denied, 87 library tests with one ignored, 26 desktop tests, release assembly, and strict signature verification. The signed build launched against a disposable Trails copy. Computer Use reported that the Mac was being locked after an earlier session, so the rendered panels, focus after dismissing them, and screenshots remain unverified.
+
 ## 2027-01-01 · Trails visible-pixel observations
 
 - Started at `b79f8de`. Preserved the layout and startup prefetch. The [launch sampler](../scripts/launch-bench.swift) now requires both a minimum window width and height after a layer-zero menu bar surface matched its width-only filter.

@@ -36,6 +36,7 @@ use std::{
     future::Future,
     path::{Path, PathBuf},
     pin::Pin,
+    rc::{Rc, Weak},
     task::{Context as PollContext, Poll, Waker},
     time::Instant,
 };
@@ -64,6 +65,24 @@ struct Tab {
 struct OpenTiming {
     started: Option<Instant>,
     launch: bool,
+}
+
+// Native file panels are shared across the app's windows.
+struct PathDialog(Weak<()>);
+impl Global for PathDialog {}
+
+impl PathDialog {
+    fn begin(cx: &mut App) -> Option<Rc<()>> {
+        if cx
+            .try_global::<Self>()
+            .is_some_and(|dialog| dialog.0.strong_count() > 0)
+        {
+            return None;
+        }
+        let pending = Rc::new(());
+        cx.set_global(Self(Rc::downgrade(&pending)));
+        Some(pending)
+    }
 }
 
 struct Studio {
@@ -508,29 +527,54 @@ impl Studio {
         )
     }
     fn new_file(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(pending) = PathDialog::begin(cx) else {
+            return;
+        };
         let project = self.project.clone();
-        let pick = cx.prompt_for_new_path(&project.0, Some("NewFile.kt"));
+        let parent = self
+            .tabs
+            .get(self.active)
+            .and_then(|tab| tab.buffer.path().parent())
+            .unwrap_or(Path::new(""));
+        let pick = cx.prompt_for_new_path(&project.0.join(parent), Some("NewFile.kt"));
+        let request = self.open_request;
         cx.spawn_in(w, async move |me, cx| {
-            let Ok(Ok(Some(path))) = pick.await else {
-                return;
+            let selection = pick.await;
+            drop(pending);
+            let result = match selection {
+                Ok(Ok(None)) => return,
+                Ok(Ok(Some(path))) => {
+                    cx.background_executor()
+                        .spawn(async move {
+                            let rel = path
+                                .strip_prefix(&project.0)
+                                .map_err(|_| "Choose a location inside this project".to_string())?;
+                            project.create(rel, false).map_err(|error| {
+                                if error.kind() == std::io::ErrorKind::AlreadyExists {
+                                    format!("{} already exists", rel.display())
+                                } else {
+                                    format!("Could not create {} · {error}", rel.display())
+                                }
+                            })?;
+                            Ok(rel.to_owned())
+                        })
+                        .await
+                }
+                Ok(Err(error)) => Err(format!("Could not open New File · {error}")),
+                Err(_) => Err("The New File dialog did not return a location".into()),
             };
-            let result = cx
-                .background_executor()
-                .spawn(async move {
-                    let rel = path.strip_prefix(&project.0).map_err(|_| {
-                        std::io::Error::other("Choose a location inside this project")
-                    })?;
-                    project.create(rel, false)?;
-                    Ok::<_, std::io::Error>(rel.to_owned())
-                })
-                .await;
             let _ = me.update_in(cx, |s, w, cx| {
                 match result {
                     Ok(rel) => {
-                        s.scan(rel.parent().unwrap_or(Path::new("")).to_owned(), cx);
-                        s.open(rel, w, cx)
+                        let parent = rel.parent().unwrap_or(Path::new(""));
+                        if s.show_project || s.folders.contains_key(parent) {
+                            s.scan(parent.to_owned(), cx);
+                        }
+                        if s.open_request == request {
+                            s.open(rel, w, cx);
+                        }
                     }
-                    Err(e) => s.status = e.to_string(),
+                    Err(error) => s.status = error,
                 }
                 cx.notify()
             });
@@ -538,6 +582,9 @@ impl Studio {
         .detach()
     }
     fn choose(&mut self, cx: &mut Context<Self>) {
+        let Some(pending) = PathDialog::begin(cx) else {
+            return;
+        };
         let pick = cx.prompt_for_paths(PathPromptOptions {
             files: false,
             directories: true,
@@ -545,23 +592,29 @@ impl Studio {
             prompt: Some("Open project".into()),
         });
         cx.spawn(async move |me, cx| {
-            if let Ok(Ok(Some(paths))) = pick.await
-                && let Some(path) = paths.into_iter().next()
-            {
-                let project = cx
-                    .background_executor()
-                    .spawn(async move { Project::open(path) })
-                    .await;
-                match project {
-                    Ok(p) => {
-                        cx.update(|cx| launch(p, None, cx));
-                    }
-                    Err(e) => {
-                        let _ = me.update(cx, |s, cx| {
-                            s.status = e.to_string();
-                            cx.notify()
-                        });
-                    }
+            let selection = pick.await;
+            drop(pending);
+            let result = match selection {
+                Ok(Ok(None)) => return,
+                Ok(Ok(Some(paths))) => {
+                    let Some(path) = paths.into_iter().next() else {
+                        return;
+                    };
+                    cx.background_executor()
+                        .spawn(async move { Project::open(path) })
+                        .await
+                        .map_err(|error| format!("Could not open project · {error}"))
+                }
+                Ok(Err(error)) => Err(format!("Could not open the project dialog · {error}")),
+                Err(_) => Err("The project dialog did not return a folder".into()),
+            };
+            match result {
+                Ok(project) => cx.update(|cx| launch(project, None, cx)),
+                Err(error) => {
+                    let _ = me.update(cx, |s, cx| {
+                        s.status = error;
+                        cx.notify();
+                    });
                 }
             }
         })
@@ -1172,6 +1225,98 @@ mod workflow {
                 base::Root::new(view, w, cx)
             },
         );
+    }
+
+    #[gpui_kit::test]
+    fn file_dialogs_preserve_the_workspace_and_existing_files(cx: &mut TestAppContext) {
+        use std::{fs, path::PathBuf};
+
+        let root = tempfile::tempdir().unwrap();
+        let project = root.path().join("Trails");
+        let second = root.path().join("Second Project");
+        let outside = root.path().join("Outside.kt");
+        let source = Path::new("src/Trail.kt");
+        let new = Path::new("src/Route.kt");
+        fs::create_dir_all(project.join("src")).unwrap();
+        fs::create_dir(&second).unwrap();
+        fs::write(project.join(source), "class Trail\n").unwrap();
+        let workspace = Project::open(&project).unwrap();
+        let second = Project::open(second).unwrap().0;
+        let project = workspace.0.clone();
+        cx.update(gpui_kit::init);
+        let mut opened = None;
+        let window = cx.open_window(
+            size(px(1180.), px(760.)),
+            |w, cx: &mut Context<base::Root>| {
+                let studio = cx.new(|cx| Studio::new(workspace, w, cx));
+                opened = Some(studio.clone());
+                base::Root::new(studio, w, cx)
+            },
+        );
+        let studio = opened.unwrap();
+        cx.update_window(window.into(), |_, w, cx| {
+            studio.update(cx, |s, cx| s.open(source.into(), w, cx));
+        })
+        .unwrap();
+        cx.run_until_parked();
+
+        for selection in [
+            None,
+            Some(outside.clone()),
+            Some(project.join(source)),
+            Some(project.join(new)),
+        ] {
+            cx.update_window(window.into(), |_, w, cx| {
+                studio.update(cx, |s, cx| {
+                    s.new_file(w, cx);
+                    s.choose(cx);
+                });
+            })
+            .unwrap();
+            assert!(cx.did_prompt_for_new_path());
+            assert!(!cx.did_prompt_for_paths());
+            let expected_status = match selection.as_deref() {
+                None => Some(source.to_str().unwrap()),
+                Some(path) if path == outside => Some("Choose a location inside this project"),
+                Some(path) if path == project.join(source) => Some("src/Trail.kt already exists"),
+                _ => None,
+            };
+            cx.simulate_new_path_selection(|directory| {
+                assert_eq!(directory, project.join("src"));
+                selection
+            });
+            cx.run_until_parked();
+            if let Some(status) = expected_status {
+                cx.update(|cx| assert_eq!(studio.read(cx).status, status));
+            }
+        }
+        assert!(!outside.exists());
+        assert_eq!(
+            fs::read_to_string(project.join(source)).unwrap(),
+            "class Trail\n"
+        );
+        assert_eq!(fs::read_to_string(project.join(new)).unwrap(), "");
+        cx.update(|cx| {
+            let state = studio.read(cx);
+            assert_eq!(state.tabs[state.active].buffer.path(), new);
+        });
+
+        for selection in [None, Some(second)] {
+            let expected_windows = if selection.is_some() { 2 } else { 1 };
+            cx.update(|cx| studio.update(cx, |s, cx| s.choose(cx)));
+            assert!(cx.did_prompt_for_paths());
+            cx.simulate_path_prompt_response(|options| {
+                assert!(options.directories && !options.files && !options.multiple);
+                selection.map(|path: PathBuf| vec![path])
+            });
+            cx.run_until_parked();
+            cx.update(|cx| {
+                assert_eq!(cx.windows().len(), expected_windows);
+                let state = studio.read(cx);
+                assert_eq!(state.project.0, project);
+                assert_eq!(state.tabs[state.active].buffer.path(), new);
+            });
+        }
     }
 
     #[gpui_kit::test]

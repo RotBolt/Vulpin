@@ -13,7 +13,7 @@
 
 ## Next checks
 
-1. Measure first paint, input latency and native open/create dialogs. Repeat the [matched retention experiment](docs/performance.md#matched-accessibility-runs--2026-12-30) with increasing line counts and test an accessibility-preserving way to reclaim unused table capacity.
+1. Measure first paint and input latency. Verify native Open Project and New File panels on macOS after the [dialog workflow and safety tests](docs/development.md#2027-01-01--open-project-and-new-file-dialogs). Repeat the [matched retention experiment](docs/performance.md#matched-accessibility-runs--2026-12-30) with increasing line counts and test an accessibility-preserving way to reclaim unused table capacity.
 2. Test repeated split, switch and close cycles with large files, deep paths and narrow windows. Check visibility of the active file and keyboard focus. Evaluate cross-compilation references and atomic multi-file rename.
 3. Test modify/delete and rename conflicts on disposable worktrees before extending the text resolver. Measure simultaneous worktree tasks under load.
 4. Evaluate per-client permissions, multiple outstanding snapshots and atomic multi-file review. Expose source queries and diagnostic snapshots before authorizing any build execution through the adapter.
