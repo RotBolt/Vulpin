@@ -2,6 +2,13 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2027-01-01 · Trails window presentation and typing recheck
+
+- Started at `b3edbb6`. Added optional Launch Services completion and frontmost timestamps to the launch sampler. With the same signed bundle alternating between queued reads and prefetch, the paired median moved editor readiness 44.9 ms earlier and onscreen appearance 50.9 ms later. Most of the extra time appeared between registration and the onscreen marker.
+- Tested an explicit first frame request and a mount immediately after initial layout. Neither improved the signed release comparison, so the existing startup implementation stays in place. See the [paired data and scope](performance.md#trails-window-presentation-and-typing-recheck--2027-01-01).
+- Used Computer Use in signed builds on disposable Trails and verified both 28-character edits and Undo. Remeasured key handling to the next GPUI frame callback, with medians of 0.42 and 0.48 ms. [Typing](screenshots/workbench-typing-recheck-trails.jpg) · [Project and Build after launch](screenshots/workbench-presentation-recheck-trails.jpg)
+- Passed formatting, locked all-target Clippy with warnings denied, 87 library tests with one ignored, 25 desktop tests, release assembly, and strict signature verification.
+
 ## 2027-01-01 · Shared workbench startup and typing
 
 - Started at `ef8fef3`. Began the optional startup file read on the background executor before the main event loop. The window builds with the editor if the read is ready. Slow reads use the existing asynchronous open flow with the same request guard.

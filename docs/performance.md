@@ -1,5 +1,22 @@
 # Performance evidence
 
+## Trails window presentation and typing recheck · 2027-01-01
+
+Reran Launch Services with the same disposable Trails project, `Trail.kt`, light preferences and default window size. Each pair alternated order. The runs exclude the first pair of each experiment. The [launch sampler](../scripts/launch-bench.swift) also reports Launch Services completion and when it first observes the process as frontmost with `STRAND_BENCH_PHASES=1`. It observes window registration and onscreen status after Launch Services returns the app's PID. The onscreen marker describes the window's presence in Core Graphics, regardless of its contents.
+
+| Paired experiment | Warm pairs | Median change in time to onscreen | Median change in process-relative editor readiness |
+| --- | ---: | ---: | ---: |
+| Original dock → prefetch, original signed builds | 14 | +21.1 ms | |
+| Queued read → prefetch, same instrumented bundle | 18 | +50.9 ms | −44.9 ms |
+| Prefetch → prefetch with an explicit frame request | 14 | +0.4 ms | |
+| Mount during creation → mount just after the first layout, same instrumented bundle | 12 | −12.5 ms | +0.7 ms |
+| Repeat of the same-bundle mount comparison | 16 | −4.9 ms | +4.9 ms |
+| Signed prefetch release → signed release with the later mount | 10 | +2.5 ms | |
+
+The paired median takes the difference within each round before taking the median. In the same-bundle read experiment, time to frontmost was about 168 ms in both modes. The median interval from registration to onscreen rose from 114 to 156 ms, placing most of the observed delay after registration. The probes do not separate GPUI drawing, Metal submission, and macOS window composition within that interval. An explicit frame request did not improve the result. Mounting the prefetched editor just after the initial layout gave inconsistent results across runs. The signed release comparison did not reproduce the improvement, so the existing mount timing stays in place. [Raw presentation and readiness samples](measurements/workbench-presentation-recheck.csv)
+
+Computer Use typed 28 individual characters into the trailing blank line of `Trail.kt` in each original signed tool-dock build and verified both buffers before and after Undo. The original dock measured 0.42 ms median and 2.96 ms p95. The prefetch build measured 0.48 ms median and 7.25 ms p95, with two samples above 7 ms. The runs used a small Kotlin file with the dock closed and live analysis off. GPUI executes the sampled callback before drawing and submitting the next frame. The samples therefore measure key handling to that callback, and the tail does not by itself identify a typing regression or establish when edited pixels became visible. The original prefetch change did not touch the key handler or edit subscriber. [Raw keystrokes](measurements/workbench-typing-recheck.csv) · [Native typing evidence](screenshots/workbench-typing-recheck-trails.jpg)
+
 ## Shared workbench startup and typing follow-up · 2027-01-01
 
 Opened the same 255-byte `Trail.kt` in a disposable Trails project using the pre-workbench build (`bebb17f`), the original tool dock (`e0afa19`), and the tool dock with concurrent startup reads. All three signed bundles used the same light preferences and default window size. The launch order rotated over seven rounds. The table excludes round one and uses two idle samples per launch, starting about two seconds after the editor mounted. Core Graphics reported the normal window onscreen in every sample. All measured trees had one process. [Raw startup and memory samples](measurements/workbench-startup-followup.csv)

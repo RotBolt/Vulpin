@@ -1,6 +1,7 @@
 // Measure Launch Services request to a registered or onscreen normal window.
 // This is a window-registration proxy, not first paint or key-to-pixel latency.
 // swift scripts/launch-bench.swift target/Vulpin.app PROJECT FILE [RUNS]
+// STRAND_BENCH_PHASES=1 adds Launch Services completion and frontmost timestamps.
 import AppKit
 import CoreGraphics
 import Foundation
@@ -13,6 +14,7 @@ guard (3...4).contains(arguments.count), let runs = Int(arguments.count == 4 ? a
 }
 let appURL = URL(fileURLWithPath: arguments[0]).standardizedFileURL
 let project = URL(fileURLWithPath: arguments[1]).standardizedFileURL
+let phases = ProcessInfo.processInfo.environment["STRAND_BENCH_PHASES"] == "1"
 func monotonicTime() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000 }
 func windowExists(_ pid: pid_t, onscreen: Bool) -> Bool {
     let mode: CGWindowListOption = onscreen ? [.optionOnScreenOnly, .excludeDesktopElements] : [.excludeDesktopElements]
@@ -24,7 +26,7 @@ func windowExists(_ pid: pid_t, onscreen: Bool) -> Bool {
     }
 }
 func advanceRunLoop() { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.005)) }
-print("run,pid,registered_ms,onscreen_ms")
+print("run,pid,registered_ms,onscreen_ms" + (phases ? ",launch_callback_ms,frontmost_ms" : ""))
 fflush(stdout)
 for run in 1...runs {
     let configuration = NSWorkspace.OpenConfiguration()
@@ -38,9 +40,11 @@ for run in 1...runs {
     var failure: Error?
     var completed = false
     let start = monotonicTime()
+    var callbackTime: Double?
     NSWorkspace.shared.openApplication(at: appURL, configuration: configuration) { app, error in
         application = app
         failure = error
+        callbackTime = monotonicTime() - start
         completed = true
     }
     while !completed && monotonicTime() - start < 20 { advanceRunLoop() }
@@ -50,14 +54,22 @@ for run in 1...runs {
     }
     var registered: Double?
     var visible: Double?
+    var frontmost: Double?
     while monotonicTime() - start < 20 && visible == nil && !app.isTerminated {
         if registered == nil && windowExists(app.processIdentifier, onscreen: false) { registered = monotonicTime() - start }
         if windowExists(app.processIdentifier, onscreen: true) { visible = monotonicTime() - start }
+        if phases && frontmost == nil && NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier {
+            frontmost = monotonicTime() - start
+        }
         advanceRunLoop()
     }
     if let registered {
-        let onscreen = visible.map { String(format: "%.3f", $0 * 1000) } ?? ""
-        print(String(format: "%d,%d,%.3f,%@", run, app.processIdentifier, registered * 1000, onscreen))
+        func milliseconds(_ value: Double?) -> String {
+            value.map { String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), $0 * 1000) } ?? ""
+        }
+        var row = [String(run), String(app.processIdentifier), milliseconds(registered), milliseconds(visible)]
+        if phases { row += [milliseconds(callbackTime), milliseconds(frontmost)] }
+        print(row.joined(separator: ","))
         fflush(stdout)
     }
     // This script owns the newly launched, unedited instance only.
