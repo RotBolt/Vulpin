@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vulpin — Workspace concepts</title>
+  <link rel="stylesheet" href="workspace-concepts.css">
+  <script defer src="workspace-concepts.js"></script>
+</head>
+<body>
+<main class="page">
+  <header class="intro">
+    <div>
+      <div class="brand"><img src="../brand/vulpin/vulpin-icon.png" alt="" width="28" height="28"> Vulpin <span>/</span> Design exploration</div>
+      <h1>Tools in reach</h1>
+      <p>Compare three workspaces using the same Trails project.</p>
+    </div>
+    <div class="intro-utilities"><a href="workspace-research.md">Research &amp; design notes ↗</a><button data-action="theme" id="theme">Light workspace</button></div>
+  </header>
+  <nav id="concepts" aria-label="Workspace concepts"></nav>
+  <section id="workspace" class="workspace dark dock" aria-label="Interactive Trails prototype">
+    <header id="app-header" class="app-header"></header>
+    <nav id="modes" aria-label="Workflow views" hidden></nav>
+    <nav id="tools" aria-label="Workspace tools"></nav>
+    <aside id="project" class="project" aria-label="Project files"></aside>
+    <section id="editor" class="editor" aria-label="Code editor"></section>
+    <section id="panel" class="panel" aria-label="Active tool"></section>
+    <footer id="status" class="status"></footer>
+  </section>
+  <footer class="foot"><span>Interactive design prototype · Sample builds, files and agent output</span><button data-action="reset">Reset walkthrough</button></footer>
+  <dialog id="commands" aria-label="Search commands">
+    <input id="command-query" placeholder="Find a tool or file…" autocomplete="off" aria-label="Search tools and files">
+    <div id="command-results"></div>
+    <form method="dialog"><button>Close <kbd>Esc</kbd></button></form>
+  </dialog>
+  <dialog id="preferences" aria-label="Workspace preferences">
+    <h2>Preferences</h2>
+    <div id="appearance" aria-label="Appearance"></div>
+    <p class="settings-note">Workspace layout and open files stay in place when appearance changes.</p>
+    <form method="dialog"><button>Done <kbd>Esc</kbd></button></form>
+  </dialog>
+  <p id="announcement" class="sr-only" aria-live="polite"></p>
+</main>
+</body>
+</html>

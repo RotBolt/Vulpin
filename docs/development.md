@@ -2,6 +2,11 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2027-01-01 · Workspace tool design proposals
+
+- Started at `f42c62c`. Reviewed JetBrains' Islands design process, short-form design material, and workflow precedents for visible destinations, common component states, and return to source. Documented source access limits and a native comparison plan in the [research notes](design/workspace-research.md).
+- Built [three interactive browser proposals](design/workspace-concepts.html) and verified the sample Trails workflow in Chrome at desktop and narrow widths. These design artifacts use sample state. The native workspace implementation is unchanged by this checkpoint.
+
 ## 2027-01-01 · Open Project and New File dialogs
 
 - Started at `809cfc2`. New File opens in the active file's folder and falls back to the project root. It reports rejected destinations and duplicate names. File creation still uses exclusive creation, and completing it respects a newer tab selection.

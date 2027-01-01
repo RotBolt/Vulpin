@@ -1,5 +1,9 @@
 # Developer workflow research
 
+## Workspace tools and visual design · 2027-01-01
+
+The [workspace design study](design/workspace-research.md) records JetBrains' Islands process, accessible short-form design lessons, the limitations of the Instagram research, and three proposals for making Vulpin's tools discoverable. The [interactive Trails comparison](design/workspace-concepts.html) covers editing, build and deploy, Git, language tools, preview, terminal, and agent review.
+
 Initial review on 2026-12-27. These public reports suggest experiments. Counts describe the linked sample only. Severity is a Strand prioritization judgment. Version-specific and resolved issues remain useful regression cases.
 
 | Workflow and evidence | Frequency signal | Impact | Strand experiment |
