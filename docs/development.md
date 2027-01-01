@@ -2,6 +2,13 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2027-01-01 · Trails compositor latency
+
+- Started at `61aa642`. Added a standalone, app-scoped ScreenCaptureKit sampler for the signed build. It timestamps the first captured window frame containing editor glyphs and correlates native AppKit key events with the rendered scratch line.
+- Seven of eight repeat launches captured the initial Kotlin text at a median of 471.4 ms. Fifteen individual Computer Use keys reached the compositor in a median of 22.6 ms. Verified all glyphs in Trails, removed the scratch text, and compared the fixture bytes to the repository.
+- Saved the screenshots and both sets of raw results, including the incomplete launches. Physical panel timing, cold startup and typing under an active build or analysis remain open. [Method and evidence](performance.md#trails-compositor-first-paint-and-typing--2027-01-01)
+- The checked-in sampler captured both launches in a two-trial smoke test. Formatting, Clippy, 117 tests and signed release verification passed.
+
 ## 2027-01-01 · Vulpin naming and narrow editor splits
 
 - Started at `e887dff`. Renamed the Rust library, Kotlin worker, Gradle integration and reference agent client to Vulpin. Managed worktrees in the original storage directory remain recognized. Existing preview tasks and worker responses still work.

@@ -1,5 +1,23 @@
 # Performance evidence
 
+## Trails compositor first paint and typing · 2027-01-01
+
+Measured the signed `61aa642` release on an M1 Max MacBook Pro running macOS 26.5.1. A disposable copy opened the 255-byte `shared/src/commonMain/kotlin/trails/Trail.kt` at 1180 × 760 points in dark Graphite. Tools were closed and live Kotlin analysis was off. The temporary probe ran inside a separate local copy of the bundle and captured frames for that app alone, using the timestamp supplied by WindowServer. It added an AppKit monitor scoped to the benchmark app for the typing run. The release binary on disk contains no probe code. [ScreenCaptureKit frame timestamps](https://developer.apple.com/documentation/screencapturekit/scstreamframeinfo/displaytime) · [AppKit event timestamps](https://developer.apple.com/documentation/appkit/nsevent/timestamp)
+
+| Measurement | Samples | Median | p95 | Range |
+| --- | ---: | ---: | ---: | ---: |
+| Launch request to first captured frame showing Kotlin glyphs | 7 of 8 attempts | 471.4 ms | 527.4 ms | 433.7–527.4 ms |
+| Native key-down timestamp to the first captured frame showing the next glyph | 15 | 22.6 ms | 30.9 ms | 10.0–30.9 ms |
+| Typing subset with approximately 140 ms between keys | 10 | 22.0 ms | 26.0 ms | 10.0–26.0 ms |
+
+Startup starts immediately before spawning `open -n`. The detector requires blue ink at both the `package` and `fun` positions on the dark editor. Each successful run had a preceding complete frame without the match 8.3–25.0 ms earlier. The first trial in the repeat and all eight attempts in an earlier pilot failed to capture a qualifying frame within their time limits. Those rows are retained with no timing estimate. The [startup screenshot](screenshots/trails-compositor-first-paint.jpg) comes from the first matching frame in trial two, during the window entrance animation. [Startup samples](measurements/trails-compositor-first-paint.csv)
+
+Computer Use verified the blank line in Trails, entered five rapid and ten paced `x` keys, then removed the scratch text. The final frame showed all 15 glyphs, and the file on disk matched the tracked fixture afterward. The detector converts the rightmost ink on the scratch line into monospace columns. Each key had a distinct matching compositor frame. The p95 uses nearest rank, so it is the largest sample in each group of 15 or fewer. [Typing screenshot](screenshots/trails-compositor-typing.jpg) · [Typing samples](measurements/trails-compositor-typing.csv)
+
+These results cover the first captured compositor frame with the expected content. They exclude physical switch travel and panel scanout, and capture and the event monitor may add overhead. Cold-cache startup and performance during active analysis or builds remain open.
+
+To repeat, build the signed release with `bash scripts/mac-check.sh --build-only`, then run `bash scripts/trails-pixels.sh 8` on the primary Mac display. The sampler writes its launch timestamps and frame logs to the printed results directory and opens a fresh typing window. Use the blank line at the end of `Trail.kt` for 15 individual `x` keypresses. Pair the AppKit `key` timestamp with the first `glyphs` row for the corresponding count. Both clocks measure host uptime in seconds. Remove the scratch text without saving.
+
 ## Native Side Split in Trails · 2027-01-01
 
 Compared the signed bottom-dock build at `fb1ff60` with the signed Side Split build. Both used the same disposable Trails project, the 255-byte `Trail.kt`, dark Graphite, and the default 1180 × 760 window. Live Kotlin analysis, tools, and the PTY were closed for the matched measurements.
@@ -352,9 +370,9 @@ In a separate release trial after staging a resolution and accepting an unsaved 
 
 | Workload | Measure |
 | --- | --- |
-| Cold and warm launch | Process start through first presented usable window, with cache conditions specified. The existing window-model log stops before paint. |
+| Cold and warm launch | Match cache conditions and extend first-paint trials to cold starts, large files and physical display timing. |
 | Idle | CPU and RSS after settling, then after opening and closing tools |
-| Editing | Open-to-visible Kotlin text, key-to-frame latency, many tabs, retained memory after close |
+| Editing | Key-to-frame latency during builds and analysis, many tabs, and retained memory after close |
 | Indexing and Kotlin | Time to first correct result, completion and diagnostic latency, cancellation and peak memory |
 | Git and worktrees | Status, diff and switch latency, concurrent tasks and incremental cost per worktree |
 | Compose | Cold first render, warm edit-to-frame time, errors, worker memory after repeated refresh and close |

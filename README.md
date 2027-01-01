@@ -30,7 +30,7 @@ Built in Rust with GPUI. Starting with **Kotlin, Android and Kotlin Multiplatfor
 
 Android Studio had completed Gradle sync and indexing. Vulpin was editing with no K2 or preview worker running. These are idle-state measurements, with different analysis capabilities active. Builds, previews and emulators add memory.
 
-Warm launch median was **0.57 s onscreen** and **0.43 s registered**, across five launches after the first. This measures window appearance, excluding full project analysis. First paint and cold-cache startup remain unmeasured.
+Warm launch median was **0.57 s onscreen** and **0.43 s registered** across five launches after the first. A separate Trails run measured **471 ms** median to the first captured frame showing Kotlin text and **23 ms** median from key-down to the rendered glyph. Cold-cache startup remains unmeasured. [Trails compositor measurements](docs/performance.md#trails-compositor-first-paint-and-typing--2027-01-01)
 
 [Method and limitations](docs/performance.md#vulpin-and-android-studio--2026-12-31) · [Memory samples](docs/measurements/vulpin-vs-studio.csv) · [Startup samples](docs/measurements/vulpin-startup.csv) · [Side Split measurements](docs/performance.md#native-side-split-in-trails--2027-01-01)
 
