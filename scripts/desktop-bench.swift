@@ -5,6 +5,7 @@
 // swift scripts/desktop-bench.swift --attach <vulpin-pid> 30
 // STRAND_BENCH_FILE=src/Partition.kt swift scripts/desktop-bench.swift --registered examples/learning 5
 // STRAND_BENCH_BINARY=/absolute/path/to/vulpin swift scripts/desktop-bench.swift --registered examples/learning 5
+// Set STRAND_BENCH_VM=1 to append window visibility and physical footprint.
 //
 // The first normal on-screen window is a proxy for presentation. Core Graphics
 // cannot tell us when text was painted or when the editor accepted input.
@@ -12,7 +13,10 @@
 // resolution) for processes present in both samples. Short-lived helpers can
 // escape sampling. One fully occupied core is 100%.
 import CoreGraphics
+import Darwin
 import Foundation
+
+let measureVM = ProcessInfo.processInfo.environment["STRAND_BENCH_VM"] == "1"
 
 struct Failure: Error, CustomStringConvertible {
     let description: String
@@ -23,17 +27,21 @@ func now() -> Double {
     Double(DispatchTime.now().uptimeNanoseconds) / 1e9
 }
 
+func hasWindow(_ pid: pid_t, registered: Bool) -> Bool? {
+    let windows = CGWindowListCopyWindowInfo(
+        registered ? [.excludeDesktopElements] : [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID
+    ) as? [[String: Any]]
+    return windows?.contains {
+        $0[kCGWindowOwnerPID as String] as? pid_t == pid
+            && $0[kCGWindowLayer as String] as? Int == 0
+            && ($0[kCGWindowAlpha as String] as? Double ?? 0) > 0
+            && (($0[kCGWindowBounds as String] as? [String: Any])?["Width"] as? Double ?? 0) > 500
+    }
+}
+
 func firstWindow(_ app: Process, since start: Double, registered: Bool) throws -> Double {
     while app.isRunning && now() - start < 20 {
-        let windows = CGWindowListCopyWindowInfo(
-            registered ? [.excludeDesktopElements] : [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID
-        ) as? [[String: Any]]
-        if windows?.contains(where: {
-            $0[kCGWindowOwnerPID as String] as? pid_t == app.processIdentifier
-                && $0[kCGWindowLayer as String] as? Int == 0
-                && ($0[kCGWindowAlpha as String] as? Double ?? 0) > 0
-                && (($0[kCGWindowBounds as String] as? [String: Any])?["Width"] as? Double ?? 0) > 500
-        }) == true {
+        if hasWindow(app.processIdentifier, registered: registered) == true {
             return now() - start
         }
         Thread.sleep(forTimeInterval: 0.005)
@@ -91,6 +99,23 @@ func number(_ value: Double) -> String {
     String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), value)
 }
 
+func footprint(_ pid: pid_t) -> UInt64? {
+    var usage = rusage_info_v4()
+    let result = withUnsafeMutablePointer(to: &usage) { pointer in
+        pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
+            proc_pid_rusage(pid, RUSAGE_INFO_V4, $0)
+        }
+    }
+    return result == 0 ? usage.ri_phys_footprint : nil
+}
+
+func vmColumns(_ pid: pid_t) -> [String] {
+    return [
+        hasWindow(pid, registered: false).map { $0 ? "1" : "0" } ?? "",
+        footprint(pid).map { number(Double($0) / 1_048_576) } ?? "",
+    ]
+}
+
 func monitor(pid: pid_t, run: Int, start: Double, window: Double?, samples: Int) throws {
     var previous = try Sample(root: pid)
     for index in 1...samples {
@@ -103,12 +128,13 @@ func monitor(pid: pid_t, run: Int, start: Double, window: Double?, samples: Int)
         }
         let treeRSS = current.tree.values.reduce(0) { $0 + $1.rssKiB }
         let treeCPU = current.tree.keys.reduce(0.0) { $0 + cpu($1) }
-        print([
+        let row = [
             String(run), String(pid), String(index), number((current.time - start) * 1000),
             window.map { number($0 * 1000) } ?? "", String(current.tree.count),
             number(Double(current.tree[pid]!.rssKiB) / 1024), number(Double(treeRSS) / 1024),
             number(cpu(pid)), number(treeCPU),
-        ].joined(separator: ","))
+        ]
+        print((row + (measureVM ? vmColumns(pid) : [])).joined(separator: ","))
         fflush(stdout)
         previous = current
     }
@@ -123,7 +149,8 @@ func benchmark(_ args: [String]) throws {
         throw Failure("Usage: swift scripts/desktop-bench.swift [--registered] DIRECTORY [RUNS] | --attach PID [SAMPLES]")
     }
     let metric = registered ? "registered_ms" : "first_window_ms"
-    print("run,pid,sample,elapsed_ms,\(metric),processes,root_rss_mib,tree_rss_mib,root_cpu_pct,tree_cpu_pct")
+    let vmHeader = measureVM ? ",window_onscreen,root_footprint_mib" : ""
+    print("run,pid,sample,elapsed_ms,\(metric),processes,root_rss_mib,tree_rss_mib,root_cpu_pct,tree_cpu_pct\(vmHeader)")
     if attach {
         var path = [UInt8](repeating: 0, count: Int(4 * MAXPATHLEN))
         guard let pid = pid_t(subject), pid > 0,

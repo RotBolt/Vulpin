@@ -23,6 +23,8 @@
 
 The [Shared workbench direction](docs/design/direction.md) is now the native shell. Extend review to multiple edits and check the layout across larger worktrees.
 
+The [Trails performance follow-up](docs/performance.md#shared-workbench-startup-and-typing-follow-up--2027-01-01) measured the initial file prefetch, idle memory with the window onscreen, and typing through the editor frame callback. The typing sample covers a small file with live analysis off.
+
 Compare the K2 worker with language-server results for large Android and KMP projects. Measure latency and retained memory across many edited files. Exercise previews across multiple files, Android themes and resource qualifiers. Measure warm Layoutlib rendering separately from Gradle. See [research](docs/research.md).
 
 ## Future mobile stacks

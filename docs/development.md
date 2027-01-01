@@ -2,6 +2,13 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2027-01-01 · Shared workbench startup and typing
+
+- Started at `ef8fef3`. Began the optional startup file read on the background executor before the main event loop. The window builds with the editor if the read is ready. Slow reads use the existing asynchronous open flow with the same request guard.
+- Used Computer Use in signed builds on disposable Trails. Checked the Kotlin file, [typed and undid a scratch edit](screenshots/workbench-typing-trails.jpg), and opened [the left Project tree and bottom Build dock](screenshots/workbench-perf-trails.jpg). A launch with a missing file showed the error and Cmd+P opened `Trail.kt` afterward. Verified the fixture file still matched the repository.
+- The [matched startup and memory runs](performance.md#shared-workbench-startup-and-typing-follow-up--2027-01-01) did not reproduce the original idle RSS or editor readiness gaps. Prefetch reduced warm median editor mount from 271.9 ms to 233.8 ms in the workbench. A separate Launch Services run observed the window onscreen about 30 ms later with the fix.
+- Passed formatting, locked all-target Clippy with warnings denied, 87 library tests with one ignored, 25 desktop tests, release assembly, and strict signature verification. The desktop suite includes a regression test for mounting a preloaded file during window construction. The optional integration gates were not rerun.
+
 ## 2026-12-31 · Native Shared workbench and tool dock
 
 - Started at `bebb17f`. Replaced the editor chrome with a compact header, on-demand tools, and contextual agent review. Kept the familiar Project tree on the left and moved Git to the bottom alongside Build, Kotlin, Devices, Preview, and Terminal. Project folders load when the tree opens. Existing shortcuts, split editors, staging, and the revision-checked local adapter stay available.

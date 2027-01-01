@@ -1,5 +1,34 @@
 # Performance evidence
 
+## Shared workbench startup and typing follow-up · 2027-01-01
+
+Opened the same 255-byte `Trail.kt` in a disposable Trails project using the pre-workbench build (`bebb17f`), the original tool dock (`e0afa19`), and the tool dock with concurrent startup reads. All three signed bundles used the same light preferences and default window size. The launch order rotated over seven rounds. The table excludes round one and uses two idle samples per launch, starting about two seconds after the editor mounted. Core Graphics reported the normal window onscreen in every sample. All measured trees had one process. [Raw startup and memory samples](measurements/workbench-startup-followup.csv)
+
+| Warm median | Previous layout | Original tool dock | Tool dock with startup fix |
+| --- | ---: | ---: | ---: |
+| Process entry to first editor mount and focus | 276.9 ms | 271.9 ms | 233.8 ms |
+| Process entry to editor's next GPUI frame callback | 323.9 ms | 318.5 ms | 308.3 ms |
+| Idle process-tree RSS | 113.8 MiB | 113.5 MiB | 113.5 MiB |
+| Idle process physical footprint | 71.1 MiB | 69.9 MiB | 70.0 MiB |
+| Resident IOSurface from `vmmap -summary` | 28.4 MiB | 28.4 MiB | 28.4 MiB |
+
+GPUI draws once inside window creation. Previously the app queued the initial file read from that window's builder, so the synchronous draw ran before the editor was mounted. Prefetching lets the saved file mount during window construction and avoids the extra turn through the open pipeline when the read has completed. Slow reads continue asynchronously while the workspace remains usable.
+
+A separate Launch Services run rotated the same bundles over twelve rounds and excluded the first. The warm median to a registered window was 319.3 ms for the previous layout, 319.0 ms for the original dock, and 310.9 ms for the fixed dock. The median to any onscreen window was 423.9, 414.9, and 445.2 ms respectively. The fixed build was about 30 ms slower to this onscreen marker than the original dock, even though its editor mounted sooner. Core Graphics cannot identify which contents appeared at that marker. Use `swift scripts/launch-bench.swift APP PROJECT FILE 1` with the same `VULPIN_CONFIG_DIR` to repeat. [Raw Launch Services samples](measurements/workbench-launch-followup.csv)
+
+The original 130 ms editor delay and 10.2 MiB idle RSS increase did not recur with all windows onscreen. Separate runs during native verification reported 42.1 MiB of resident IOSurface at the same window size, 13.7 MiB higher than the matched runs. Those surface differences are large enough to affect comparisons of this size. The earlier benchmark did not collect VM categories, so its gap cannot be attributed to one category. In a separate fixed-build process already at 42.1 MiB of IOSurface, opening Project and Build moved RSS from about 113.4 to 119.9 MiB and footprint from 83.3 to 91.2 MiB. The surface total stayed at 42.1 MiB during that interaction.
+
+Used Computer Use to send 23 individual printable key events to the same trailing blank line in each tool-dock build, in batches of three and five. Both buffers contained 23 inserted characters and Undo restored their text. The app logged the interval from key-down handling to its next GPUI frame callback. [Raw keystroke timings](measurements/workbench-typing-followup.csv)
+
+| Key-down to GPUI frame callback | Original tool dock | Tool dock with startup fix |
+| --- | ---: | ---: |
+| Median | 1.06 ms | 2.17 ms |
+| p95, nearest rank | 2.37 ms | 2.91 ms |
+
+These samples include local scheduling variation and cannot establish key-to-pixel latency or the size of a sustained typing change. The run used a short Kotlin file with the tool dock closed and live Kotlin analysis off. [Typing in Trails](screenshots/workbench-typing-trails.jpg) · [Project and Build in Trails](screenshots/workbench-perf-trails.jpg)
+
+To repeat, launch each archived signed bundle using `open -n --stderr LOG --env VULPIN_CONFIG_DIR=CONFIG --env STRAND_PROFILE=1 APP --args PROJECT shared/src/commonMain/kotlin/trails/Trail.kt`. Use `first_editor_us` from its log. The process-relative frame callback estimate adds the difference between `open_frame_us` and `focused_us` to `first_editor_us`. After the editor mounts, run `STRAND_BENCH_VM=1 swift scripts/desktop-bench.swift --attach PID 2` and `vmmap -summary PID`. The sampler reports whether the window is onscreen and obtains the process physical footprint from `proc_pid_rusage`. For typing, leave profiling on and collect `input_frame_us` as each character appears.
+
 ## Native Shared workbench on Trails · 2026-12-31
 
 Compared the signed pre-workbench build at `bebb17f` with the final tool-dock build on the same Mac, the same disposable Trails checkout and the same light-mode settings. Both opened the 255-byte `shared/src/commonMain/kotlin/trails/Trail.kt` at the default window size. The [desktop sampler](../scripts/desktop-bench.swift) ran five paired launches, alternating which build ran first. The table excludes the first pair. Each launch contributed three idle RSS samples starting about three seconds after window registration. No Gradle, K2, emulator, agent or terminal process was active in the measured trees. [Raw samples](measurements/shared-workbench-trails.csv)

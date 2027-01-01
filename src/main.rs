@@ -33,7 +33,10 @@ use gpui_kit::{
 use picker::{Mode, Picker};
 use std::{
     collections::{HashMap, HashSet},
+    future::Future,
     path::{Path, PathBuf},
+    pin::Pin,
+    task::{Context as PollContext, Poll, Waker},
     time::Instant,
 };
 use strand::{Entry, File, Project, buffer::Buffer, language};
@@ -58,6 +61,11 @@ struct Tab {
     _sub: Subscription,
     _focus: Subscription,
 }
+struct OpenTiming {
+    started: Option<Instant>,
+    launch: bool,
+}
+
 struct Studio {
     #[cfg(unix)]
     devices: builds::Devices,
@@ -98,7 +106,6 @@ struct Studio {
     scan_generation: u64,
     panels: Panels,
     profile: bool,
-    launch_start: Option<Instant>,
 }
 impl Studio {
     fn new(project: Project, w: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -149,7 +156,6 @@ impl Studio {
             scan_generation: 0,
             panels: Panels::default(),
             profile: std::env::var_os("STRAND_PROFILE").is_some(),
-            launch_start: None,
         };
         s.root_focus.focus(w, cx);
         s
@@ -234,6 +240,24 @@ impl Studio {
     fn open(&mut self, path: PathBuf, w: &mut Window, cx: &mut Context<Self>) {
         self.open_at(path, None, w, cx)
     }
+    fn open_initial(
+        &mut self,
+        mut task: Task<strand::Result<File>>,
+        start: Instant,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let timing = OpenTiming {
+            started: self.profile.then_some(start),
+            launch: true,
+        };
+        // The read runs in parallel with platform startup. Mount the editor
+        // before the first draw when ready and never wait on I/O.
+        match Pin::new(&mut task).poll(&mut PollContext::from_waker(Waker::noop())) {
+            Poll::Ready(result) => self.finish_open(result, None, timing, w, cx),
+            Poll::Pending => self.await_open(task, None, timing, w, cx),
+        }
+    }
     fn open_at(
         &mut self,
         path: PathBuf,
@@ -241,8 +265,6 @@ impl Studio {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_request += 1;
-        let request = self.open_request;
         if let Some(i) = self.tabs.iter().position(|t| t.buffer.path() == path) {
             self.select(i, w, cx);
             self.reveal(target, cx);
@@ -251,42 +273,69 @@ impl Studio {
         let p = self.project.clone();
         let started = self.profile.then(Instant::now);
         let task = cx.background_executor().spawn(async move { p.read(&path) });
+        self.await_open(
+            task,
+            target,
+            OpenTiming {
+                started,
+                launch: false,
+            },
+            w,
+            cx,
+        );
+    }
+    fn await_open(
+        &mut self,
+        task: Task<strand::Result<File>>,
+        target: Option<(std::ops::Range<usize>, String)>,
+        timing: OpenTiming,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_request += 1;
+        let request = self.open_request;
         cx.spawn_in(w, async move |me, cx| {
-            let r = task.await;
+            let result = task.await;
             let _ = me.update_in(cx, |s, w, cx| {
-                if s.open_request != request {
-                    return;
-                }
-                match r {
-                    Ok(file) => {
-                        let bytes = file.saved.len();
-                        s.mount(file, w, cx);
-                        s.reveal(target, cx);
-                        if let Some(start) = started {
-                            if let Some(launch) = s.launch_start.take() {
-                                eprintln!(
-                                    "vulpin: first_editor_us={}",
-                                    launch.elapsed().as_micros()
-                                );
-                            }
-                            eprintln!(
-                                "vulpin: open bytes={bytes} tabs={} focused_us={}",
-                                s.tabs.len(),
-                                start.elapsed().as_micros()
-                            );
-                            w.on_next_frame(move |_, _| {
-                                eprintln!("vulpin: open_frame_us={}", start.elapsed().as_micros())
-                            });
-                        }
-                    }
-                    Err(e) => {
-                        s.status = e.to_string();
-                        cx.notify()
-                    }
+                if s.open_request == request {
+                    s.finish_open(result, target, timing, w, cx);
                 }
             });
         })
         .detach()
+    }
+    fn finish_open(
+        &mut self,
+        result: strand::Result<File>,
+        target: Option<(std::ops::Range<usize>, String)>,
+        timing: OpenTiming,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match result {
+            Ok(file) => {
+                let bytes = file.saved.len();
+                self.mount(file, w, cx);
+                self.reveal(target, cx);
+                if let Some(start) = timing.started {
+                    if timing.launch {
+                        eprintln!("vulpin: first_editor_us={}", start.elapsed().as_micros());
+                    }
+                    eprintln!(
+                        "vulpin: open bytes={bytes} tabs={} focused_us={}",
+                        self.tabs.len(),
+                        start.elapsed().as_micros()
+                    );
+                    w.on_next_frame(move |_, _| {
+                        eprintln!("vulpin: open_frame_us={}", start.elapsed().as_micros())
+                    });
+                }
+            }
+            Err(e) => {
+                self.status = e.to_string();
+                cx.notify()
+            }
+        }
     }
     fn mount(&mut self, file: File, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(i) = self.tabs.iter().position(|t| t.buffer.path() == file.path) {
@@ -1036,7 +1085,7 @@ impl Render for Studio {
             .child(self.workbench_status(cx))
     }
 }
-fn launch(project: Project, initial: Option<(PathBuf, Instant)>, cx: &mut App) {
+fn launch(project: Project, initial: Option<(Task<strand::Result<File>>, Instant)>, cx: &mut App) {
     let now = Instant::now();
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
@@ -1049,12 +1098,11 @@ fn launch(project: Project, initial: Option<(PathBuf, Instant)>, cx: &mut App) {
     gpui_kit::open_window(options, cx, move |w, cx| {
         w.set_window_title(&format!("{} — Vulpin", name(&project.0)));
         let view = cx.new(|cx| Studio::new(project, w, cx));
-        if let Some((path, start)) = initial {
+        if let Some((task, start)) = initial {
             view.update(cx, |s, cx| {
                 #[cfg(feature = "retention-bench")]
                 retention::start(s, w, cx);
-                s.launch_start = Some(start);
-                s.open(path, w, cx)
+                s.open_initial(task, start, w, cx)
             });
         }
         eprintln!("vulpin: window model ready in {:?}", now.elapsed());
@@ -1066,25 +1114,31 @@ fn main() {
     let start = Instant::now();
     let mut args = std::env::args_os().skip(1);
     let p = args.next().unwrap_or_else(|| ".".into());
-    let initial = args.next().map(|p| (PathBuf::from(p), start));
+    let initial = args.next().map(PathBuf::from);
     let project = Project::open(p).unwrap_or_else(|e| {
         eprintln!("vulpin: {e}");
         std::process::exit(1)
     });
-    gpui_kit::application()
-        .with_assets(gpui_kit::assets::Assets)
-        .run(move |cx| {
-            gpui_kit::init(cx);
-            preferences::init(cx);
-            cx.activate(true);
-            cx.on_window_closed(|cx, _| {
-                if cx.windows().is_empty() {
-                    cx.quit()
-                }
-            })
-            .detach();
-            launch(project, initial, cx)
-        });
+    let app = gpui_kit::application().with_assets(gpui_kit::assets::Assets);
+    let initial = initial.map(|path| {
+        let project = project.clone();
+        let task = app
+            .background_executor()
+            .spawn(async move { project.read(&path) });
+        (task, start)
+    });
+    app.run(move |cx| {
+        gpui_kit::init(cx);
+        preferences::init(cx);
+        cx.activate(true);
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit()
+            }
+        })
+        .detach();
+        launch(project, initial, cx)
+    });
 }
 
 #[cfg(all(test, feature = "ui-test"))]
@@ -1093,6 +1147,33 @@ mod workflow {
     use super::{AppContext, Context, Path, Project, Studio, TestAppContext, base, px, size};
     use gpui_kit::point;
     use gpui_kit::test::TestWindowExt;
+
+    #[gpui_kit::test]
+    fn initial_file_mounts_during_window_build(cx: &mut TestAppContext) {
+        use super::{Instant, Task};
+
+        let root = tempfile::tempdir().unwrap();
+        let path = Path::new("Trail.kt");
+        let text = "data class Trail(val name: String)\n";
+        std::fs::write(root.path().join(path), text).unwrap();
+        let project = Project::open(root.path()).unwrap();
+        let read = Task::ready(project.read(path));
+        cx.update(gpui_kit::init);
+        cx.open_window(
+            size(px(1180.), px(760.)),
+            |w, cx: &mut Context<base::Root>| {
+                let view = cx.new(|cx| Studio::new(project, w, cx));
+                view.update(cx, |studio, cx| {
+                    studio.open_initial(read, Instant::now(), w, cx);
+                    assert_eq!(studio.tabs.len(), 1);
+                    assert_eq!(studio.tabs[studio.active].buffer.path(), path);
+                    assert_eq!(studio.tabs[studio.active].state.read(cx).value(), text);
+                });
+                base::Root::new(view, w, cx)
+            },
+        );
+    }
+
     #[gpui_kit::test]
     fn git_and_panel_workflow(cx: &mut TestAppContext) {
         use std::{fs, process::Command};

@@ -29,6 +29,9 @@ fflush(stdout)
 for run in 1...runs {
     let configuration = NSWorkspace.OpenConfiguration()
     configuration.arguments = [project.path, arguments[2]]
+    if let config = ProcessInfo.processInfo.environment["VULPIN_CONFIG_DIR"] {
+        configuration.environment = ["VULPIN_CONFIG_DIR": config]
+    }
     configuration.createsNewApplicationInstance = true
     configuration.activates = true
     var application: NSRunningApplication?
