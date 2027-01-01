@@ -2,6 +2,14 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2027-01-01 · First launch, Gradle typing, and native dialogs
+
+- Started at `d2fcb38`. Extended the sampler to launch fresh app-bundle paths. First editor paint took 921.8 ms median over eight fresh-bundle launches and 562.6 ms median over eight reuses of one bundle path. The machine stayed booted throughout.
+- In the same Trails window, typing reached the compositor in 22.8 ms median at idle and 18.2 ms median across 15 keys while Gradle ran. Five of those keys arrived after task output began. The native build completed successfully and produced both Android debug variants. [Measurements and screenshots](performance.md#trails-first-launch-and-typing-during-gradle--2027-01-01)
+- Continued with the native dialog verification checkpoint. Computer Use confirmed Cmd+N defaulted to the active file’s folder and created an empty Kotlin file there. Cmd+O opened the fixture’s `shared` folder in a separate window. Cmd+N in that empty workspace defaulted to its root, Cancel created no file, and closing it returned to the original Trails window.
+- Shell syntax, formatting, Clippy, 117 tests and signed macOS release verification passed.
+- Post-reboot startup, typing during live analysis and retention scaling remain open.
+
 ## 2027-01-01 · Trails compositor latency
 
 - Started at `61aa642`. Added a standalone, app-scoped ScreenCaptureKit sampler for the signed build. It timestamps the first captured window frame containing editor glyphs and correlates native AppKit key events with the rendered scratch line.

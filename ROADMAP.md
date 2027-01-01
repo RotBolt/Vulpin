@@ -4,7 +4,7 @@
 
 | Phase | State | Exit evidence |
 | --- | --- | --- |
-| 0 · Verify the Mac preview | Partial | Signed Vulpin bundle, native screenshots, same-project memory comparison, and Trails compositor timings for first editor paint and typing. Cold startup and physical display timing remain open |
+| 0 · Verify the Mac preview | Partial | Signed Vulpin bundle, native dialogs and screenshots, same-project memory comparison, first-launch compositor timings, and typing measurements during an Android build. Post-reboot startup and physical display timing remain open |
 | 1 · Engineering foundation | In progress | Living docs, macOS checks, reproducible benchmarks and reusable workspace services |
 | 2 · Daily editing | In progress | Shared workbench, command palette, splits, search, breadcrumbs, recent tabs, PTY sizing, K2 definitions and callable usages, reviewed rename for local and file-private functions, public member completion, opt-in live diagnostics and persistent appearance preferences landed |
 | 3 · Git and worktrees | In progress | Staging, commits, branches, worktrees, diffs, history, blame and text conflict resolution landed. Extend conflict coverage and measure concurrent worktrees |
@@ -13,7 +13,7 @@
 
 ## Next checks
 
-1. Extend the [Trails compositor measurements](docs/performance.md#trails-compositor-first-paint-and-typing--2027-01-01) to cold startup and typing during active builds or analysis. Verify native Open Project and New File panels on macOS after the [dialog workflow and safety tests](docs/development.md#2027-01-01--open-project-and-new-file-dialogs). Repeat the [matched retention experiment](docs/performance.md#matched-accessibility-runs--2026-12-30) with increasing line counts and test an accessibility-preserving way to reclaim unused table capacity.
+1. Extend the [Trails measurements](docs/performance.md#trails-first-launch-and-typing-during-gradle--2027-01-01) to post-reboot startup and typing during live analysis. Repeat the [matched retention experiment](docs/performance.md#matched-accessibility-runs--2026-12-30) with increasing line counts and test an accessibility-preserving way to reclaim unused table capacity.
 2. The [narrow split regression](docs/development.md#2027-01-01--vulpin-naming-and-narrow-editor-splits) covers repeated split, switch, close and reopen cycles with large files and deep paths. Extend retention measurement to longer sessions and evaluate cross-compilation references and atomic multi-file rename.
 3. Test modify/delete and rename conflicts on disposable worktrees before extending the text resolver. Measure simultaneous worktree tasks under load.
 4. Evaluate per-client permissions, multiple outstanding snapshots and atomic multi-file review. Expose source queries and diagnostic snapshots before authorizing any build execution through the adapter.

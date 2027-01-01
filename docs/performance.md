@@ -1,5 +1,28 @@
 # Performance evidence
 
+## Trails first launch and typing during Gradle · 2027-01-01
+
+Used the signed `d2fcb38` build on the same M1 Max Mac and the same short `Trail.kt` sample. On each first launch, the sampler made a new copy of the signed app bundle with `cp -cRp` and checked that the executable had a distinct inode. The copy was launched for the first time without a signature verification pass over that copy. The control relaunched one bundle path. Both series ran on the already-running macOS session with the same probe, window size, and dark Graphite settings. The first-launch condition includes Launch Services work for a fresh bundle path and does not establish post-reboot or system-wide cold-cache performance.
+
+| Launch request to first frame showing Kotlin glyphs | Trials | Median | Range |
+| --- | ---: | ---: | ---: |
+| First launch of a fresh bundle | 8 | 921.8 ms | 914.2–1,668.7 ms |
+| Relaunch of the same bundle path | 8 | 562.6 ms | 456.7–1,651.5 ms |
+
+Fresh bundles ran as one batch, followed by the reused-bundle batch. One reused-bundle sample had a 517 ms gap between the preceding complete frame and the first matching frame. All rows retain the preceding frame timestamp so the observation gap is visible. [Startup samples](measurements/trails-fresh-bundle-startup.csv) · [First-launch screenshot](screenshots/trails-fresh-bundle-first-paint.jpg)
+
+Computer Use ran `:app:assembleDebug` from Vulpin’s Build pane in a disposable Trails checkout. Gradle 9.9.2 used JDK 25, the installed Android SDK and cached dependencies with `--offline --no-build-cache --rerun-tasks`. Gradle exited successfully after 20.7 seconds, reported 78 executed tasks, and wrote the demo and full debug APKs. Vulpin reported 21.2 seconds. The source file matched the tracked bytes after the scratch line was restored.
+
+| Native key-down to rendered glyph | Keys | Median | Range |
+| --- | ---: | ---: | ---: |
+| Idle with Build Output visible | 10 | 22.8 ms | 14.2–25.5 ms |
+| Gradle running | 15 | 18.2 ms | 13.4–28.6 ms |
+| Gradle running after task output began | 5 | 20.8 ms | 13.4–28.6 ms |
+
+The five keys after task output are included in the 15 build keys. The other ten were entered between wrapper launch and the first `> Task` output. Each key and its matching frame fell before Gradle exited. This single build and small control sample do not establish that builds improve typing latency. The measurements stop at the compositor and exclude display scanout. [Typing samples](measurements/trails-gradle-typing.csv) · [Typing during Gradle](screenshots/trails-gradle-typing.jpg)
+
+Repeat with `bash scripts/trails-pixels.sh --fresh-bundle 8` and `bash scripts/trails-pixels.sh 8`. For the build, use the typing window and place an executable `gradlew` in its disposable Trails root. Have it invoke the installed Gradle 9.9.2 with the three flags above and forward Vulpin’s arguments. Record wrapper start, the first `> Task` line and exit using the same host monotonic clock as the launch sampler. With Build Output visible, type on the last line, restore the original text, start the task, and repeat the typing sample. The samples classify each key using its timestamp and the recorded Gradle markers.
+
 ## Trails compositor first paint and typing · 2027-01-01
 
 Measured the signed `61aa642` release on an M1 Max MacBook Pro running macOS 26.5.1. A disposable copy opened the 255-byte `shared/src/commonMain/kotlin/trails/Trail.kt` at 1180 × 760 points in dark Graphite. Tools were closed and live Kotlin analysis was off. The temporary probe ran inside a separate local copy of the bundle and captured frames for that app alone, using the timestamp supplied by WindowServer. It added an AppKit monitor scoped to the benchmark app for the typing run. The release binary on disk contains no probe code. [ScreenCaptureKit frame timestamps](https://developer.apple.com/documentation/screencapturekit/scstreamframeinfo/displaytime) · [AppKit event timestamps](https://developer.apple.com/documentation/appkit/nsevent/timestamp)
