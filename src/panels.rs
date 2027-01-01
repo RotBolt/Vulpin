@@ -7,6 +7,8 @@ use gpui_kit::{
 
 pub(super) const HEADER_HEIGHT: Pixels = px(44.);
 pub(super) const STATUS_HEIGHT: Pixels = px(44.);
+pub(super) const MIN_EDITOR_PANE: Pixels = px(200.);
+pub(super) const MIN_SIDE_TOOL: Pixels = px(280.);
 pub(super) const MONO: &str = if cfg!(target_os = "macos") {
     "Menlo"
 } else {
@@ -106,7 +108,7 @@ impl Panels {
         let (min, max) = match panel {
             Panel::Split => {
                 let half = viewport.width * 0.5;
-                let min = px(200.).min(half);
+                let min = MIN_EDITOR_PANE.min(half);
                 return if value == px(0.) {
                     half
                 } else {
@@ -115,7 +117,7 @@ impl Panels {
             }
             Panel::Project => (px(156.), viewport.width - px(320.)),
             Panel::Tool => {
-                let min = px(280.).min(viewport.width * 0.5);
+                let min = MIN_SIDE_TOOL.min(viewport.width * 0.5);
                 let desired = if value == px(0.) {
                     viewport.width * 0.48
                 } else {
@@ -134,6 +136,34 @@ impl Panels {
 
     pub(super) fn extent(&self, panel: Panel, viewport: Size<Pixels>) -> Pixels {
         Self::bounded(panel, self.preferred(panel), viewport)
+    }
+
+    pub(super) fn side_tool_width(&self, available: Pixels, split: bool) -> Pixels {
+        let min = if split {
+            MIN_EDITOR_PANE * 2. + MIN_SIDE_TOOL
+        } else {
+            px(640.)
+        };
+        if available < min {
+            return px(0.);
+        }
+        Self::bound_side_tool(
+            self.preferred(Panel::Tool),
+            Size {
+                width: available,
+                height: px(0.),
+            },
+            split,
+        )
+    }
+
+    fn bound_side_tool(value: Pixels, viewport: Size<Pixels>, split: bool) -> Pixels {
+        let width = Self::bounded(Panel::Tool, value, viewport);
+        if split {
+            width.min((viewport.width - MIN_EDITOR_PANE * 2.).max(px(0.)))
+        } else {
+            width
+        }
     }
 }
 
@@ -167,9 +197,15 @@ impl Studio {
         } else {
             px(-32.)
         };
-        let extent = self.panels.extent(panel, viewport) + delta;
-        self.panels
-            .set(panel, Panels::bounded(panel, extent, viewport));
+        let extent = if matches!(panel, Panel::Tool) {
+            let width = self
+                .panels
+                .side_tool_width(viewport.width, self.split.is_some());
+            Panels::bound_side_tool(width + delta, viewport, self.split.is_some())
+        } else {
+            Panels::bounded(panel, self.panels.extent(panel, viewport) + delta, viewport)
+        };
+        self.panels.set(panel, extent);
         cx.notify();
     }
 
@@ -220,7 +256,12 @@ impl Studio {
             }
             Panel::ToolStack => view.height - STATUS_HEIGHT - pointer.y,
         };
-        self.panels.set(panel, Panels::bounded(panel, size, view));
+        let extent = if matches!(panel, Panel::Tool) {
+            Panels::bound_side_tool(size, view, self.split.is_some())
+        } else {
+            Panels::bounded(panel, size, view)
+        };
+        self.panels.set(panel, extent);
         cx.notify();
     }
 }

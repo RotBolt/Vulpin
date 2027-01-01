@@ -232,11 +232,11 @@ impl Studio {
     }
 
     pub(super) fn tool_width(&self, viewport: Size<Pixels>, sidebar: Pixels) -> Pixels {
-        let available = size(viewport.width - sidebar, viewport.height);
-        if !self.tool_visible() || available.width < px(640.) {
+        if !self.tool_visible() {
             px(0.)
         } else {
-            self.panels.extent(Panel::Tool, available)
+            self.panels
+                .side_tool_width(viewport.width - sidebar, self.split.is_some())
         }
     }
 

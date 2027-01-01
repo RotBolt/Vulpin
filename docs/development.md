@@ -2,6 +2,15 @@
 
 Add the newest verified checkpoint first. Include the starting revision, changes, evidence, unresolved limits and next step. Use Git history for commit IDs.
 
+## 2027-01-01 · Vulpin naming and narrow editor splits
+
+- Started at `e887dff`. Renamed the Rust library, Kotlin worker, Gradle integration and reference agent client to Vulpin. Managed worktrees in the original storage directory remain recognized. Existing preview tasks and worker responses still work.
+- Refreshed the README with the native Trails terminal, Build and Iris screenshots from the Side Split checkpoint. The images show a real PTY, task selection and workspace preferences.
+- Two visible editor panes now reserve 200 px each before showing a side tool. When there is insufficient width, the tool stacks beneath the editors. Split headers give the file name priority over the parent path.
+- In the signed Vulpin build on macOS, Computer Use confirmed that Build moved below both editors when the Trails window narrowed from 1,180 to about 900 points with Project open. Selecting the other pane moved the caret, tab underline, breadcrumb and tree selection to `Trail.kt`.
+- The GPUI regression runs eight split, switch, close and reopen cycles at 900 × 680 with two 4,000-line Kotlin files in deep directories. It checks tool placement, focus, unsaved text in the surviving pane and unchanged disk contents.
+- Formatting, Clippy, 117 tests and the signed release check passed. The opt-in K2 tests, Compose worker refresh and recovery, and Compose Gradle sync and navigation passed with JDK 25 and cached Gradle 9.9.2. Physical display latency and retention during long editing sessions remain open.
+
 ## 2027-01-01 · Native Side Split and tool presentation
 
 - Started at `fb1ff60`. The floating action bar now opens Git, Build, Kotlin, Devices, Preview, and the existing PTY in a shared resizable side area. Narrow windows stack the tool below the editor. Activity can open above the tool. The dock outlines the selected destination.

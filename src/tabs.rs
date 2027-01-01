@@ -1,6 +1,6 @@
 //! Open buffers in last-used order. Only paths survive a tab close.
 use super::*;
-use strand::navigation::{Hit, Results};
+use vulpin::navigation::{Hit, Results};
 
 pub(super) fn matches(tabs: &[Tab], active: usize, query: &str) -> Results {
     let query = query.trim().to_lowercase();
@@ -150,9 +150,93 @@ mod tests {
     };
     use gpui_kit::test::TestWindowExt;
     use std::{fs, path::Path};
+
+    #[gpui_kit::test]
+    fn narrow_split_cycles_preserve_unsaved_text_and_keyboard_focus(cx: &mut TestAppContext) {
+        let root = tempfile::tempdir().unwrap();
+        let paths = [
+            "sources/application/feature/trails/main/kotlin/ui/Preview.kt",
+            "sources/application/feature/trails/test/kotlin/ui/Preview.kt",
+        ];
+        let source = "// A long Kotlin source line for the split editor fixture\n".repeat(4_000);
+        for path in paths {
+            let file = root.path().join(path);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, &source).unwrap();
+        }
+        let project = Project::open(root.path()).unwrap();
+        cx.update(gpui_kit::init);
+        let viewport = size(px(900.), px(680.));
+        let mut view = None;
+        let h = cx.open_window(viewport, |w, cx: &mut Context<base::Root>| {
+            let v = cx.new(|cx| Studio::new(project, w, cx));
+            view = Some(v.clone());
+            base::Root::new(v, w, cx)
+        });
+        let v = view.unwrap();
+        for path in paths {
+            cx.update_window(h.into(), |_, w, cx| {
+                v.update(cx, |s, cx| s.open(path.into(), w, cx));
+            })
+            .unwrap();
+            cx.run_until_parked();
+        }
+        let mut inserted = String::new();
+        for _ in 0..8 {
+            cx.update_window(h.into(), |_, w, cx| {
+                v.update(cx, |s, cx| {
+                    s.show_project = true;
+                    s.changes.visible = true;
+                    let sidebar = s.project_width(viewport);
+                    assert!(s.tool_width(viewport, sidebar) > px(0.));
+                    s.toggle_split(w, cx);
+                    assert_eq!(s.tool_width(viewport, sidebar), px(0.));
+                    let wide = size(px(1240.), viewport.height);
+                    assert!(s.tool_width(wide, sidebar) > px(0.));
+                    s.focus_other(w, cx);
+                    assert_eq!(s.active, 0);
+                });
+                w.input("x", cx);
+                inserted.push('x');
+                v.update(cx, |s, cx| {
+                    assert!(
+                        s.tabs[0]
+                            .state
+                            .read(cx)
+                            .value()
+                            .starts_with(inserted.as_str())
+                    );
+                    s.focus_other(w, cx);
+                    assert_eq!(s.active, 1);
+                    s.close_at(1, false, w, cx);
+                    assert!(s.split.is_none());
+                    assert_eq!(s.active, 0);
+                });
+                w.input("y", cx);
+                inserted.push('y');
+                v.update(cx, |s, cx| {
+                    assert!(
+                        s.tabs[0]
+                            .state
+                            .read(cx)
+                            .value()
+                            .starts_with(inserted.as_str())
+                    );
+                    s.reopen(w, cx);
+                });
+            })
+            .unwrap();
+            cx.run_until_parked();
+        }
+        assert_eq!(
+            fs::read_to_string(root.path().join(paths[0])).unwrap(),
+            source
+        );
+    }
+
     #[gpui_kit::test]
     fn switch_duplicate_names_and_reopen_from_disk(cx: &mut TestAppContext) {
-        let root = std::env::temp_dir().join(format!("strand-tabs-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("vulpin-tabs-{}", std::process::id()));
         fs::create_dir(&root).unwrap();
         let paths = ["src/main/Sort.kt", "src/test/Sort.kt", "src/Search.kt"];
         for path in paths {

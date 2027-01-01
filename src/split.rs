@@ -72,9 +72,27 @@ impl Studio {
                     .text_color(ui_color(if active { INK } else { DIM }))
                     .child(
                         div()
-                            .flex_1()
+                            .min_w_0()
                             .truncate()
-                            .child(t.buffer.path().display().to_string()),
+                            .flex_shrink_0()
+                            .max_w(relative(0.58))
+                            .child(name(t.buffer.path())),
+                    )
+                    .when_some(
+                        t.buffer
+                            .path()
+                            .parent()
+                            .filter(|path| !path.as_os_str().is_empty()),
+                        |pane, path| {
+                            pane.child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_color(ui_color(DIM))
+                                    .child(path.display().to_string()),
+                            )
+                        },
                     )
                     .when(t.buffer.dirty(), |d| d.child("●"))
                     .on_click(cx.listener(move |s, _, w, cx| s.select(i, w, cx))),

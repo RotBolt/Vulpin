@@ -14,7 +14,7 @@
 ## Next checks
 
 1. Measure first paint and input latency. Verify native Open Project and New File panels on macOS after the [dialog workflow and safety tests](docs/development.md#2027-01-01--open-project-and-new-file-dialogs). Repeat the [matched retention experiment](docs/performance.md#matched-accessibility-runs--2026-12-30) with increasing line counts and test an accessibility-preserving way to reclaim unused table capacity.
-2. Test repeated split, switch and close cycles with large files, deep paths and narrow windows. Check visibility of the active file and keyboard focus. Evaluate cross-compilation references and atomic multi-file rename.
+2. The [narrow split regression](docs/development.md#2027-01-01--vulpin-naming-and-narrow-editor-splits) covers repeated split, switch, close and reopen cycles with large files and deep paths. Extend retention measurement to longer sessions and evaluate cross-compilation references and atomic multi-file rename.
 3. Test modify/delete and rename conflicts on disposable worktrees before extending the text resolver. Measure simultaneous worktree tasks under load.
 4. Evaluate per-client permissions, multiple outstanding snapshots and atomic multi-file review. Expose source queries and diagnostic snapshots before authorizing any build execution through the adapter.
 5. Exercise multiple flavor dimensions, generated resources and custom Gradle publications. Expand preview discovery and test additional KMP targets. Test Android compilation cancellation, emulator disconnects during install, worker teardown and horizontal output scrolling on a trackpad.
